@@ -100,7 +100,7 @@ McPsNativePath::McPsNativePath(HidNpadIdType npad, ExtendedInputManager& extende
     m_label = model.name;
     m_extended.setRawWanted(true);
 
-    m_home_blocked = R_SUCCEEDED(appletBeginBlockingHomeButton(0));
+    m_home_blocked = !controllers.switchSystemButtons() && R_SUCCEEDED(appletBeginBlockingHomeButton(0));
 
     m_direct_output = PadTakesDirectOutput(model.vendor_id, model.product_id);
     m_extended.setDirectOutput(m_direct_output);

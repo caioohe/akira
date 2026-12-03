@@ -84,6 +84,10 @@ bool InputManager::init()
 void InputManager::cleanup()
 {
     std::lock_guard<std::mutex> lock(m_state_mutex);
+#if !AKIRA_PLATFORM_OUNCE
+    m_system_buttons.deactivate();
+#endif
+    m_system_layout = false;
     m_menu_held.store(false, std::memory_order_release);
 
     for (int i = 0; i < SDL_JOYSTICK_COUNT; i++)
@@ -101,6 +105,36 @@ void InputManager::cleanup()
     m_rumble_sent.reset();
 }
 
+
+void InputManager::setSystemButtonsActive(bool active)
+{
+    std::lock_guard lock(m_state_mutex);
+#if !AKIRA_PLATFORM_OUNCE
+    if (active && m_controllers.switchSystemButtons())
+    {
+        m_system_layout = m_system_buttons.activate();
+        if (!m_system_layout)
+            log::warning("Switch system buttons unavailable. Launch Akira in full application mode.");
+    }
+    else
+    {
+        m_system_buttons.deactivate();
+        m_system_layout = false;
+    }
+#else
+    static_cast<void>(active);
+#endif
+}
+
+bool InputManager::takeSystemMenuRequest()
+{
+    std::lock_guard lock(m_state_mutex);
+#if !AKIRA_PLATFORM_OUNCE
+    return m_system_buttons.active() && m_system_buttons.takeMenuRequest();
+#else
+    return false;
+#endif
+}
 
 void InputManager::sendRumble(float left, float right, float freqLow, float freqHigh,
     float nonNativeScale)
@@ -137,6 +171,9 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     const bool mapped = pad.usesButtonMapping();
 
     u64 buttons = mapped ? pad.heldButtons() & ~m_swallowed : 0;
+    const bool minusShare = m_system_layout && mapped && (buttons & HidNpadButton_Minus);
+    if (m_system_layout)
+        buttons &= ~HidNpadButton_Minus;
     u64 consumedButtons = 0;
 
     if (!mapped) {
@@ -210,6 +247,13 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     pad.readButtons(state);
     }
 
+    if (minusShare)
+        state.buttons |= button(libchiaking::controllers::ControllerButton::share);
+#if !AKIRA_PLATFORM_OUNCE
+    if (m_system_layout && m_system_buttons.homeHeld())
+        state.buttons |= button(libchiaking::controllers::ControllerButton::ps);
+#endif
+
     HidAnalogStickState left = pad.stickPos(0);
     HidAnalogStickState right = pad.stickPos(1);
 
@@ -255,7 +299,7 @@ void InputManager::update(libchiaking::controllers::ControllerInput& input, std:
 
     pad->poll();
     flushRumble(*pad);
-    m_menu_held.store(pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
+    m_menu_held.store(!m_system_layout && pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
 
     m_chord.update(m_screenshot_chord.load(std::memory_order_acquire) ? pad->heldButtons() : 0);
     m_swallowed = m_chord.swallowing() ? play::ScreenshotChord::stick : 0;

@@ -3,7 +3,7 @@
 #include "platform/pads/extended/extended_input_manager.hpp"
 namespace akira::platform::extended {
 DualsenseFxPath::DualsenseFxPath(HidNpadIdType npad, const play::ControllerSettings& controllers, platform::PadRumble& rumble) : HosPadPath(npad,HidNpadStyleTag_NpadFullKey, controllers, rumble) {
-    homeBlocked=R_SUCCEEDED(appletBeginBlockingHomeButton(0));
+    homeBlocked=!controllers.switchSystemButtons() && R_SUCCEEDED(appletBeginBlockingHomeButton(0));
 }
 DualsenseFxPath::~DualsenseFxPath() {
     client.close();

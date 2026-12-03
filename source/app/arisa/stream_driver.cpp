@@ -93,6 +93,8 @@ StreamDriver::~StreamDriver()
     dock.reset();
     dockInput.reset();
     padsOwned.reset();
+    if (auto* input = services.session.get().getInputManager())
+        input->setSystemButtonsActive(false);
     stage.close();
     if (couch.table)
         couch.table->detach();
@@ -363,6 +365,8 @@ void StreamDriver::pauseForUi()
         return;
     connection->setInputSuppressed(true);
     services.session.get().setVideoPaused(true);
+    if (auto* input = services.session.get().getInputManager())
+        input->setSystemButtonsActive(false);
     padsOwned.reset();
 }
 
@@ -373,7 +377,11 @@ void StreamDriver::resumeAfterUi()
     services.session.get().setVideoPaused(false);
     connection->setInputSuppressed(false);
     if (videoActive && !dock)
+    {
         padsOwned.emplace(stage.blockInput());
+        if (auto* input = services.session.get().getInputManager())
+            input->setSystemButtonsActive(true);
+    }
 }
 
 auto StreamDriver::couchVisible() const -> bool
@@ -507,7 +515,10 @@ void StreamDriver::enterVideo()
     hudPlacement.restore(savedHudPosition());
     services.session.get().claimTouches(&hudPlacement);
     if (play::InputManager* input = services.session.get().getInputManager())
+    {
         input->setScreenshotChord(services.appSettings.screenshotChord());
+        input->setSystemButtonsActive(true);
+    }
     showHud();
     log::info("[ARISA] video owns the screen; akira presents and the overlay is embedded");
 }
@@ -515,6 +526,11 @@ void StreamDriver::enterVideo()
 void StreamDriver::followMenu()
 {
     play::InputManager* input = services.session.get().getInputManager();
+    if (input && input->takeSystemMenuRequest())
+    {
+        openDock();
+        return;
+    }
     const bool held = input != nullptr && input->menuHeld();
     if (menuHold.update(held, play::MenuHold::Clock::now(), std::chrono::milliseconds(services.controllers.menuHoldMs())))
         openDock();
@@ -525,6 +541,8 @@ void StreamDriver::openDock(std::optional<play::StreamControls::Control> opening
     play::Session& session = services.session.get();
     connection->setInputSuppressed(true);
     session.setVideoPaused(true);
+    if (auto* input = session.getInputManager())
+        input->setSystemButtonsActive(false);
     session.CleanUpHaptic();
     if (!padsOwned)
         padsOwned.emplace(stage.blockInput());
@@ -576,6 +594,8 @@ void StreamDriver::resume()
         return;
     closeDock();
     services.session.get().setVideoPaused(false);
+    if (auto* input = services.session.get().getInputManager())
+        input->setSystemButtonsActive(true);
     connection->setInputSuppressed(false);
     log::info("[ARISA] stream resumed");
 }

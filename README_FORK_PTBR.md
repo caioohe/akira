@@ -45,3 +45,19 @@ Build 1.0.6-lsfg-ds+c3b6dd9, arquivo akira.nro.
 
 SHA-256 do NRO de teste
 15e66a82f4ab608f0b7a707f4e2d14f1de2fe816544ca535d2cee20a219df6ca
+
+
+## Botões do Switch durante a transmissão
+
+Ative Settings > Controls > Switch HOME / Capture / Share e reconecte a transmissão.
+O modo inicia desligado para preservar configurações existentes.
+
+- HOME pressiona o botão PS, incluindo a duração da pressão.
+- Uma pressão curta em Captura abre o menu do Akira ao soltar.
+- Minus envia Share e substitui sua atribuição comum durante a transmissão.
+
+Ao abrir o menu, exibir um diálogo ou encerrar a transmissão, o bloqueio do HOME é liberado.
+Ao retomar, um HOME que já esteja pressionado precisa ser solto antes de enviar PS.
+O recurso exige modo de aplicativo completo. Se o acesso aos botões do sistema falhar, os atalhos anteriores continuam disponíveis.
+Testes do ciclo de ativação e restauração podem ser executados com scripts/test-system-buttons.sh.
+O comportamento físico exige validação no Switch.

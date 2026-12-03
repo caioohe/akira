@@ -27,6 +27,7 @@ void ControllerSettings::read(const toml::table& config)
 {
     setMenuShortcut(input::ParseMenuShortcut(config["input"]["menu_shortcut"].value_or(std::string_view{})));
     setMenuHoldMs(input::NormalizeMenuHoldMs(config["input"]["menu_hold_ms"].value_or(int64_t{3000})));
+    setSwitchSystemButtons(config["input"]["switch_system_buttons"].value_or(false));
     setDualsenseFx(config["input"]["dualsense_fx"].value_or(false));
     const auto input = config["input"];
     if (auto val = input["haptic"].value<int64_t>())
@@ -184,6 +185,7 @@ void ControllerSettings::write(toml::table& config) const
     if (menuShortcut() != akira::input::MenuShortcut::Default)
         input.insert("menu_shortcut", std::string(akira::input::MenuShortcutName(menuShortcut())));
     if (menuHoldMs() != 3000) input.insert("menu_hold_ms", menuHoldMs());
+    if (switchSystemButtons()) input.insert("switch_system_buttons", true);
     if (dualsenseFx()) input.insert("dualsense_fx", true);
     input.insert("haptic", std::to_underlying(haptic));
     input.insert("gyro_source", std::to_underlying(gyro));

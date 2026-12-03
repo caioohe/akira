@@ -46,6 +46,8 @@ public:
     void setMenuShortcut(input::MenuShortcut v) { shortcut.store(v); }
     int menuHoldMs() const { return holdMs.load(); }
     void setMenuHoldMs(int v) { holdMs.store(input::NormalizeMenuHoldMs(v)); }
+    bool switchSystemButtons() const { return systemButtons.load(); }
+    void setSwitchSystemButtons(bool enabled) { systemButtons.store(enabled); }
     bool dualsenseFx() const { return fx.load(); }
     void setDualsenseFx(bool v) { fx.store(v); }
     HapticPreset hapticPreset() const { return haptic; }
@@ -92,6 +94,7 @@ private:
 
     std::atomic<input::MenuShortcut> shortcut{input::MenuShortcut::Default};
     std::atomic<int> holdMs{3000};
+    std::atomic<bool> systemButtons{false};
     std::atomic<bool> fx{false};
     HapticPreset haptic = HapticPreset::Disabled;
     GyroSource gyro = GyroSource::Auto;

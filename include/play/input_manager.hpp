@@ -29,6 +29,10 @@
 #define SWITCH_TOUCHSCREEN_MAX_X 1280
 #define SWITCH_TOUCHSCREEN_MAX_Y 720
 
+#if !AKIRA_PLATFORM_OUNCE
+#include "platform/pads/extended/system_buttons.hpp"
+#endif
+
 namespace akira::play {
 
 class ControllerSettings;
@@ -78,6 +82,8 @@ public:
 
     void sendRumble(float left, float right, float freqLow, float freqHigh,
         float nonNativeScale = 1.0f);
+    void setSystemButtonsActive(bool active);
+    bool takeSystemMenuRequest();
     bool menuHeld() const { return m_menu_held.load(std::memory_order_acquire); }
     void setScreenshotChord(bool enabled) { m_screenshot_chord.store(enabled, std::memory_order_release); }
 
@@ -112,6 +118,10 @@ private:
         std::map<uint32_t, int8_t>* finger_id_touch_id, u64 buttons,
         gesture::TimePoint now);
 
+#if !AKIRA_PLATFORM_OUNCE
+    platform::extended::SystemButtons m_system_buttons;
+#endif
+    bool m_system_layout = false;
     bool m_is_ps5 = false;
     SDL_Joystick* m_sdl_joystick_ptr[SDL_JOYSTICK_COUNT] = {nullptr};
 

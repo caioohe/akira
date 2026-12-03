@@ -64,6 +64,12 @@ auto ControlsSection::body(composition::Context& context) const -> composition::
                 [&config](int v) { config.setMenuShortcut(static_cast<input::MenuShortcut>(v)); }),
             rows.picker<int>("Hold duration", "", {{500,"0.5 s"}, {1000,"1 s"}, {2000,"2 s"}, {3000,"3 s"}},
                 [&config] { return config.menuHoldMs(); }, [&config](int v) { config.setMenuHoldMs(v); }),
+#if !AKIRA_PLATFORM_OUNCE
+            rows.toggle("Switch HOME / Capture / Share", "",
+                [&config] { return config.switchSystemButtons(); },
+                [&config](bool enabled) { config.setSwitchSystemButtons(enabled); }),
+            rows.note("During streaming: HOME = PS, Capture = menu, Minus = Share. Requires full application mode. Applies on reconnect.", false),
+#endif
             rows.toggle("DualSenseFX bridge", "", [&config] { return config.dualsenseFx(); },
                 [&config](bool v) { config.setDualsenseFx(v); }),
             rows.link(rows.text("akira/settings/button_mapping"), rows.text("akira/common/configure"),
