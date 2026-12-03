@@ -169,10 +169,11 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     state.r2 = 0x00;
 
     const bool mapped = pad.usesButtonMapping();
+    const bool systemLayout = m_system_layout && &pad == m_pads.current();
 
     u64 buttons = mapped ? pad.heldButtons() & ~m_swallowed : 0;
-    const bool minusShare = m_system_layout && mapped && (buttons & HidNpadButton_Minus);
-    if (m_system_layout)
+    const bool minusShare = systemLayout && mapped && (buttons & HidNpadButton_Minus);
+    if (systemLayout)
         buttons &= ~HidNpadButton_Minus;
     u64 consumedButtons = 0;
 
@@ -250,7 +251,7 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     if (minusShare)
         state.buttons |= button(libchiaking::controllers::ControllerButton::share);
 #if !AKIRA_PLATFORM_OUNCE
-    if (m_system_layout && m_system_buttons.homeHeld())
+    if (systemLayout && m_system_buttons.homeHeld())
         state.buttons |= button(libchiaking::controllers::ControllerButton::ps);
 #endif
 
