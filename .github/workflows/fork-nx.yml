@@ -1,0 +1,46 @@
+name: Fork Switch build
+on:
+  push:
+    branches: [lsfg-arisa]
+  pull_request:
+    branches: [lsfg-arisa]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fork-nx-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Public submodules
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git submodule update --init library/tomlplusplus library/libchiaki-core
+      - run: bash scripts/test-system-buttons.sh
+      - run: bash scripts/test-diagnostic-export.sh
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+      - name: Public submodules
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git submodule update --init library/arisa library/libchiaki-core library/lwip library/tomlplusplus library/switch-wireguard
+      - name: Builder
+        run: docker build -f docker/nx/Dockerfile -t akira-fork-builder .
+      - name: Compile and verify
+        run: docker run --rm -v "$PWD:/work" -w /work -e BUILD_JOBS=2 akira-fork-builder bash scripts/build-fork-nx.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: akira-testing-${{ github.sha }}
+          path: |
+            build/fork-nx/akira.nro
+            build/fork-nx/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90

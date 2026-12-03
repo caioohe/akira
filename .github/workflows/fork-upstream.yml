@@ -1,0 +1,19 @@
+name: Track clean upstream
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  track:
+    if: github.repository == 'caioohe/akira'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+      - run: |
+          git -c fetch.recurseSubmodules=false fetch https://github.com/chiaki-ng/akira.git master
+          git push origin FETCH_HEAD:refs/heads/upstream-sync
+          echo 'upstream-sync atualizado sem alterar lsfg-arisa. Faça a integração e valide antes de promover.' >> "$GITHUB_STEP_SUMMARY"

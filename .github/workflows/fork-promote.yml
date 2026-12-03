@@ -1,0 +1,46 @@
+name: Promote tested build
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Fork Switch build run ID on lsfg-arisa
+        required: true
+      hardware_tested:
+        description: HOME, Capture, reconnect, LSFG and settings tested on Switch
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: write
+  actions: read
+jobs:
+  promote:
+    if: inputs.hardware_tested && github.repository == 'caioohe/akira'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+      - name: Validate run and promote its exact binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID" > run.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('run.json'))
+          assert r['conclusion']=='success' and r['event']!='pull_request'
+          assert r['head_branch']=='lsfg-arisa' and r['path']=='.github/workflows/fork-nx.yml'
+          open('revision','w').write(r['head_sha'])
+          PY
+          sha=$(cat revision)
+          gh run download "$RUN_ID" -n "akira-testing-$sha" -D artifact
+          (cd artifact && sha256sum -c SHA256SUMS)
+          git fetch origin "$sha"
+          git push origin "$sha:refs/heads/stable"
+          gh release create "fork-stable-$sha" artifact/akira.nro artifact/SHA256SUMS --target "$sha" --title "Akira fork stable ${sha:0:7}" --notes 'Build promovida após confirmação de teste físico. LSFG DLL não incluída.'
