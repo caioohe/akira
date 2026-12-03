@@ -1,5 +1,6 @@
 #include "play/controller_settings.hpp"
 #include "app/arisa/stream_driver.hpp"
+#include "log/diagnostic_export.hpp"
 
 #include <arisa/composition/overlay_layer.hpp>
 #include <arisa/motion/transition.hpp>
@@ -806,7 +807,15 @@ void StreamDriver::sampleDiagnostics()
         ? std::chrono::duration<double>(now - *lastHistorySample).count()
         : std::chrono::duration<double>(historyInterval).count();
     lastHistorySample = now;
-    history.record(services.session.get().getStreamStats(), seconds);
+    const auto stats = services.session.get().getStreamStats();
+    history.record(stats, seconds);
+    log::diagnostic::sample("seconds=" + std::to_string(stats.stream_duration_seconds)
+        + " fps=" + std::to_string(stats.fps) + " source_fps=" + std::to_string(stats.source_fps)
+        + " rtt_valid=" + std::to_string(stats.rtt_valid) + " rtt_ms=" + std::to_string(stats.rtt_ms)
+        + " loss_percent=" + std::to_string(stats.packet_loss_percent)
+        + " bitrate_mbps=" + std::to_string(stats.measured_bitrate_mbps)
+        + " decode_ms=" + std::to_string(stats.decode_ms) + " present_ms=" + std::to_string(stats.present_ms)
+        + " decoder_drops=" + std::to_string(stats.decoder_drops));
 }
 
 void StreamDriver::showHud()

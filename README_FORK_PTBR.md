@@ -92,3 +92,9 @@ Logs HOME: physical edge e HOME: mapped distinguem leitura física e saída PS.
 Testes simulados cobrem pressionar/soltar, toque rápido, retomada, falhas e liberação.
 Isso não substitui o teste físico: o evento compartilhado ainda pode sofrer
 interferência de AM ou de outros sysmodules. Não foi validado no console.
+
+
+## Desenvolvimento e downloads
+
+Consulte [manutenção do fork](docs/fork/MAINTENANCE.md) para builds automáticos,
+promoção de versões testadas, atualização upstream e exportação de diagnóstico.

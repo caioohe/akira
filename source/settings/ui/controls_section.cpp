@@ -57,6 +57,8 @@ auto ControlsSection::body(composition::Context& context) const -> composition::
         rows.section(rows.text("akira/settings/session_heading"),
             rows.toggle(rows.text("akira/settings/sleep_on_exit"), "settings/sleepOnExit",
                 [&app] { return app.sleepOnExit(); }, [&app](bool value) { app.setSleepOnExit(value); })),
+        rows.section("Diagnostics",
+            rows.action("Export diagnostic", "download", "settings/exportDiagnostic", [edit] { edit->exportDiagnostics(); })),
         rows.section(rows.text("akira/settings/buttons_heading"),
             rows.picker<int>("Hold duration", "", {{500,"0.5 s"}, {1000,"1 s"}, {2000,"2 s"}, {3000,"3 s"}},
                 [&config] { return config.menuHoldMs(); }, [&config](int v) { config.setMenuHoldMs(v); }),

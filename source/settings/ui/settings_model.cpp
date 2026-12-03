@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <utility>
+#include "log/diagnostic_export.hpp"
+#include "akira_version.h"
 
 #include "app/app_settings.hpp"
 #include "app/notifier.hpp"
@@ -300,4 +302,10 @@ void SettingsModel::dismissInstall()
         held.maintenance.quit();
 }
 
+}
+
+void akira::settings::ui::SettingsModel::exportDiagnostics() {
+    const auto output = held.features.logFolder.parent_path() / "diagnostics" / "diagnostic-latest.txt";
+    const bool ok = log::diagnostic::exportReport(held.features.logFolder, output, AKIRA_VERSION_STRING);
+    held.notifier.notify(ok ? "Diagnostic saved: " + output.string() : "Could not save diagnostic");
 }

@@ -114,6 +114,7 @@ public:
     void clearDiscoveryLog();
     void runBenchmark();
 
+    void exportDiagnostics();
     void probeTls();
     void checkForUpdate();
     void simulateUpdate(const std::string& server);
