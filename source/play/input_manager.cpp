@@ -355,6 +355,12 @@ void InputManager::update(libchiaking::controllers::ControllerInput& input, std:
     m_chord.update(m_screenshot_chord.load(std::memory_order_acquire) ? pad->heldButtons() : 0);
     m_swallowed = m_chord.swallowing() ? play::ScreenshotChord::stick : 0;
     applyPadInput(*pad, input.state());
+    const bool physicalHome = (m_system_button_bits & bits(SwitchButton::Home)) != 0;
+    if (physicalHome != m_home_trace) {
+        m_home_trace = physicalHome;
+        log::info("HOME: mapped pressed={} PS={} mapped-pad={}", physicalHome,
+            (input.state().buttons & remapKey(RemapTarget::Ps)) != 0, pad->usesButtonMapping());
+    }
     m_swallowed = 0;
 
     u64 buttons = pad->usesButtonMapping() ? pad->heldButtons() : 0;

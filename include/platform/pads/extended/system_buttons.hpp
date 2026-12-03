@@ -25,7 +25,6 @@ private:
     bool blocked = false;
     bool homeOwned = false;
     bool captureOwned = false;
-    bool homeArmed = false;
     std::atomic<bool> menuRequested{false};
 };
 

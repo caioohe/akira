@@ -74,3 +74,21 @@ O editor também permite gravar HOME/Capture. A antiga opção separada migra pa
 o mapa de botões e não sobrescreve novas edições. Configurações personalizadas
 anteriores são preservadas; confira o alvo PS ou restaure os padrões se necessário.
 A leitura e o envio físicos ainda precisam ser validados no Switch.
+
+
+### HOME: investigação e correção da leitura
+
+O bloqueio do HOME não é uma confirmação de entrada. A implementação anterior
+ativava a memória compartilhada e lia somente seu estado mais recente. A nova
+leitura usa hidsysAcquireHomeButtonEventHandle numa thread de prioridade 0x20,
+seguindo o mecanismo usado pelo Moonlight-Switch/Borealis (referência analisada:
+XITRIX/borealis ecd896f068efe1899c09cf7b14ba548507fe7cec,
+library/lib/platforms/switch/switch_input.cpp). O evento é compartilhado com AM;
+o leitor precisa observar e limpar as transições antes dele.
+A captura reserva um pulso para toques curtos entre atualizações da transmissão.
+A thread e o handle são encerrados ao liberar o HOME; falhas de aquisição ou
+prioridade não deixam o botão bloqueado pela nova rotina.
+Logs HOME: physical edge e HOME: mapped distinguem leitura física e saída PS.
+Testes simulados cobrem pressionar/soltar, toque rápido, retomada, falhas e liberação.
+Isso não substitui o teste físico: o evento compartilhado ainda pode sofrer
+interferência de AM ou de outros sysmodules. Não foi validado no console.

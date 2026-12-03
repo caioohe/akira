@@ -18,3 +18,11 @@ Result appletEndBlockingHomeButtonShortAndLongPressed();
 void appletHook(AppletHookCookie*,AppletHookFn,void*);
 void appletUnhook(AppletHookCookie*);
 size_t hidGetHomeButtonStates(HidHomeButtonState*,size_t);
+struct Event {};
+#define CUR_THREAD_HANDLE 0
+#define KERNELRESULT(name) 99
+Result hidsysAcquireHomeButtonEventHandle(Event*,bool);
+Result svcSetThreadPriority(int,int);
+Result eventWait(Event*,uint64_t);
+void eventClear(Event*);
+void eventClose(Event*);

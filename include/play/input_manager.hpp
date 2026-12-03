@@ -125,6 +125,7 @@ private:
     uint64_t m_system_button_bits = 0;
     std::atomic<bool> m_mapped_menu_request{false};
     bool m_system_layout = false;
+    bool m_home_trace = false;
     bool m_system_menu_mode = false;
     bool m_is_ps5 = false;
     SDL_Joystick* m_sdl_joystick_ptr[SDL_JOYSTICK_COUNT] = {nullptr};
