@@ -595,7 +595,7 @@ void StreamDriver::resume()
     closeDock();
     services.session.get().setVideoPaused(false);
     if (auto* input = services.session.get().getInputManager())
-        input->setSystemButtonsActive(true);
+        input->setSystemButtonsActive(videoActive);
     connection->setInputSuppressed(false);
     log::info("[ARISA] stream resumed");
 }
