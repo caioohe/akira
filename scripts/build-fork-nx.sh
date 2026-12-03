@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# The runner checkout is owned by its host user; Docker compiles as root.
+# Trust only this checkout and its explicitly selected public submodules.
+git config --global --add safe.directory "$PWD"
+for path in library/arisa library/libchiaki-core library/lwip library/tomlplusplus library/switch-wireguard; do
+    git config --global --add safe.directory "$PWD/$path"
+done
 source "${DEVKITPRO}/switchvars.sh"
 bash scripts/build_lsfg_switch.sh
 cmake --preset package-switch -S library/arisa -B build/fork-arisa -DCMAKE_INSTALL_PREFIX="$PWD/build/fork-prefix" -DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER= -DARISA_DEKO3D_SHADER_FLAGS=--min-stall=6
