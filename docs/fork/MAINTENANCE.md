@@ -11,6 +11,7 @@
 
 Em Actions → Fork Switch build, abra uma execução verde e baixe o artefato
 `akira-testing-<SHA>`. O ZIP contém `akira.nro` e SHA256SUMS. A DLL não é incluída.
+Para disparo manual, selecione a branch lsfg-arisa no botão Run workflow.
 A versão dentro do aplicativo identifica o commit. Builds de PR são experimentais.
 
 Após testar HOME→PS, Captura abrindo/fechando menu, funções normais ao sair,

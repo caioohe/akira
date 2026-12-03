@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
+    if: github.ref == 'refs/heads/lsfg-arisa' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
@@ -32,8 +33,16 @@ jobs:
         run: |
           git config --global url.https://github.com/.insteadOf git@github.com:
           git submodule update --init library/arisa library/libchiaki-core library/lwip library/tomlplusplus library/switch-wireguard
-      - name: Builder
-        run: docker build -f docker/nx/Dockerfile -t akira-fork-builder .
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Builder (cached)
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: .
+          file: docker/nx/Dockerfile
+          load: true
+          tags: akira-fork-builder
+          cache-from: type=gha,scope=fork-nx
+          cache-to: type=gha,mode=max,scope=fork-nx
       - name: Compile and verify
         run: docker run --rm -v "$PWD:/work" -w /work -e BUILD_JOBS=2 akira-fork-builder bash scripts/build-fork-nx.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
