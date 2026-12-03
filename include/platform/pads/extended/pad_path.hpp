@@ -32,7 +32,6 @@ public:
 
     virtual platform::PadCapabilities capabilities() const = 0;
 
-    virtual bool switchNative() const { return true; }
     virtual uint16_t vendorId() const { return 0; }
     virtual uint16_t productId() const { return 0; }
 

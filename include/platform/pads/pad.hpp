@@ -53,6 +53,7 @@ public:
             {down(HidNpadButton_Minus), down(HidNpadButton_Plus), down(HidNpadButton_StickL), down(HidNpadButton_StickR),
              down(HidNpadButton_L), down(HidNpadButton_R), down(HidNpadButton_ZL), down(HidNpadButton_ZR)});
     }
+    virtual bool switchNative() const { return true; }
     virtual bool usesButtonMapping() const { return true; }
 
     virtual void readButtons(libchiaking::controllers::ControllerState&) {}
