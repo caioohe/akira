@@ -23,12 +23,15 @@ bool serviceIsRunning(const char* name)
 {
     Handle handle;
     const SmServiceName encoded = smEncodeName(name);
-    if (R_SUCCEEDED(smRegisterService(&handle, encoded, false, 1))) {
+    const Result rc = smRegisterService(&handle, encoded, false, 1);
+    if (R_SUCCEEDED(rc)) {
         svcCloseHandle(handle);
         smUnregisterService(encoded);
         return false;
     }
-    return true;
+    // Permission/resource errors do not prove that a service exists. Opening
+    // a missing service after such an error can block optional initialization.
+    return rc == MAKERESULT(21, 4);
 }
 
 } // namespace
@@ -94,7 +97,7 @@ bool ExtendedInputManager::listDevicesOnce(AkiraInputDeviceList* out)
     const Result rc = serviceDispatchOut(&srv, AkiraInputCmd_ListDevices, *out);
     serviceClose(&srv);
 
-    return R_SUCCEEDED(rc);
+    return R_SUCCEEDED(rc) && out->count <= AKIRA_INPUT_MAX_LISTED_DEVICES;
 }
 
 bool ExtendedInputManager::writeOutputReportOnce(const uint8_t* address, const uint8_t* data, uint16_t length)
@@ -223,7 +226,7 @@ bool ExtendedInputManager::readRawReportOnce(AkiraInputRawReport* out)
     const Result rc = serviceDispatchInOut(&srv, AkiraInputCmd_GetRawReport, query, *out);
     serviceClose(&srv);
 
-    return R_SUCCEEDED(rc);
+    return R_SUCCEEDED(rc) && out->length <= AKIRA_INPUT_RAW_MAX;
 }
 
 std::string ExtendedInputManager::describeDirectState(const play::ControllerSettings& controllers)
@@ -235,17 +238,17 @@ std::string ExtendedInputManager::describeDirectState(const play::ControllerSett
 bool ExtendedInputManager::backendDirectOutputEnabled()
 {
     if (!serviceIsRunning(AKIRA_INPUT_IPC_SERVICE_NAME))
-        return true;
+        return false;
 
     Service srv{};
     if (R_FAILED(smGetService(&srv, AKIRA_INPUT_IPC_SERVICE_NAME)))
-        return true;
+        return false;
 
     u8 on = 1;
     const Result rc = serviceDispatchOut(&srv, AkiraInputCmd_GetDirectOutput, on);
     serviceClose(&srv);
 
-    return R_FAILED(rc) || on != 0;
+    return R_SUCCEEDED(rc) && on != 0;
 }
 
 std::string ExtendedInputManager::describeActiveDevice()
@@ -482,7 +485,7 @@ bool ExtendedInputManager::listDevices(AkiraInputDeviceList* out) const
                                          AkiraInputCmd_ListDevices, *out);
     mutexUnlock(&m_srv_lock);
 
-    return R_SUCCEEDED(rc);
+    return R_SUCCEEDED(rc) && out->count <= AKIRA_INPUT_MAX_LISTED_DEVICES;
 }
 
 void ExtendedInputManager::setRawWanted(bool wanted)
@@ -1228,29 +1231,13 @@ void ExtendedInputManager::pumpCouchOutputs(uint32_t now)
 
 bool ExtendedInputManager::copyRawSlot(const RawSlot& slot, AkiraInputRawReport* out) const
 {
-    for (int attempt = 0; attempt < 3; attempt++) {
-        const uint32_t before = slot.seq.load(std::memory_order_acquire);
-        if (before & 1u)
-            continue;
-
-        AkiraInputRawReport copy = slot.report;
-
-        const uint32_t after = slot.seq.load(std::memory_order_acquire);
-        if (before != after)
-            continue;
-
-        if (before == 0 || copy.length == 0)
-            return false;
-
-        const uint32_t published = slot.published_ms.load(std::memory_order_acquire);
-        if (nowMs() - published > kMaxAgeMs)
-            return false;
-
-        *out = copy;
-        return true;
-    }
-
-    return false;
+    mutexLock(&slot.lock);
+    const bool valid = slot.seq.load(std::memory_order_relaxed) != 0
+        && slot.report.length > 0 && slot.report.length <= AKIRA_INPUT_RAW_MAX
+        && nowMs() - slot.published_ms.load(std::memory_order_relaxed) <= kMaxAgeMs;
+    if (valid) *out = slot.report;
+    mutexUnlock(&slot.lock);
+    return valid;
 }
 
 bool ExtendedInputManager::readRawReportFor(const uint8_t* bt_addr, AkiraInputRawReport* out) const
@@ -1275,9 +1262,6 @@ bool ExtendedInputManager::readRawReport(AkiraInputRawReport* out) const
 {
     if (out == nullptr)
         return false;
-
-    if (m_direct_addr_valid && readRawReportFor(m_direct_addr, out))
-        return true;
 
     for (const RawSlot& slot : m_raw_slots) {
         if (copyRawSlot(slot, out))
@@ -1319,15 +1303,14 @@ int ExtendedInputManager::claimRawSlot(const uint8_t* bt_addr)
 
 void ExtendedInputManager::publishRawReport(const AkiraInputRawReport& raw)
 {
+    if (raw.length == 0 || raw.length > AKIRA_INPUT_RAW_MAX) return;
     const int index = claimRawSlot(raw.bt_addr);
     RawSlot& slot = m_raw_slots[index];
-
-    const uint32_t seq = slot.seq.load(std::memory_order_relaxed);
-    slot.seq.store(seq + 1, std::memory_order_release);
+    mutexLock(&slot.lock);
     slot.report = raw;
-    slot.seq.store(seq + 2, std::memory_order_release);
-
-    slot.published_ms.store(nowMs(), std::memory_order_release);
+    slot.published_ms.store(nowMs(), std::memory_order_relaxed);
+    slot.seq.store(1, std::memory_order_relaxed);
+    mutexUnlock(&slot.lock);
 }
 
 void ExtendedInputManager::refreshTrackedDevices()

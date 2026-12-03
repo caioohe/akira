@@ -101,6 +101,8 @@ void SignInStore::write(toml::table& config) const
         const auto owned = std::ranges::find(rows, account, &SavedSignIn::account);
         if (owned != rows.end())
             profile.insert_or_assign("sign_in", rowOf(*owned));
+        else
+            profile.erase("sign_in");
     });
 }
 

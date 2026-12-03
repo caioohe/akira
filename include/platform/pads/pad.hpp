@@ -1,5 +1,6 @@
 #pragma once
 
+#include "play/menu_shortcut.hpp"
 #include <switch.h>
 
 #include <cstdint>
@@ -35,6 +36,7 @@ struct PadDescription {
     uint16_t product_id = 0;
 
     uint8_t  bt_addr[6]{};
+    bool fx_backend = false;
     bool     has_address = false;
 };
 
@@ -45,7 +47,12 @@ public:
     virtual bool poll() = 0;
 
     virtual uint64_t heldButtons() const = 0;
-    virtual bool menuHeld() const { return (heldButtons() & HidNpadButton_Minus) != 0; }
+    virtual bool menuHeld(input::MenuShortcut shortcut = input::MenuShortcut::Default) const {
+        const auto down = [buttons = heldButtons()](uint64_t mask) { return (buttons & mask) != 0; };
+        return input::MenuShortcutHeld(shortcut, down(HidNpadButton_Minus),
+            {down(HidNpadButton_Minus), down(HidNpadButton_Plus), down(HidNpadButton_StickL), down(HidNpadButton_StickR),
+             down(HidNpadButton_L), down(HidNpadButton_R), down(HidNpadButton_ZL), down(HidNpadButton_ZR)});
+    }
     virtual bool usesButtonMapping() const { return true; }
 
     virtual void readButtons(libchiaking::controllers::ControllerState&) {}
@@ -56,6 +63,7 @@ public:
     virtual std::optional<HidSixAxisSensorState> readGyro() = 0;
     virtual void resetMotion() = 0;
 
+    virtual void setFeedbackPaused(bool) {}
     virtual bool nativeRumble() const { return false; }
     virtual void sendRumble(float left, float right, float freqLow, float freqHigh) = 0;
 

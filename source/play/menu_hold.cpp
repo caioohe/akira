@@ -2,9 +2,10 @@
 
 namespace akira::play {
 
-bool MenuHold::update(bool pressed, Clock::time_point now)
+bool MenuHold::update(bool pressed, Clock::time_point now, std::chrono::milliseconds duration)
 {
     if (!pressed) {
+        fired = false;
         holding = false;
         return false;
     }
@@ -13,9 +14,9 @@ bool MenuHold::update(bool pressed, Clock::time_point now)
         holding = true;
         return false;
     }
-    if (heldFor(now) < holdTime)
+    if (fired || now - start < duration)
         return false;
-    holding = false;
+    fired = true;
     return true;
 }
 

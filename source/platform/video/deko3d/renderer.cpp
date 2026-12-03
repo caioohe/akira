@@ -1,3 +1,6 @@
+#ifdef AKIRA_LSFG
+#include "lsfg/native_lsfg.h"
+#endif
 #include "platform/video/deko3d/renderer.hpp"
 #include "log/log.hpp"
 
@@ -665,8 +668,29 @@ void Deko3dRenderer::cleanupFsr()
     m_fsr_enabled = false;
 }
 
+#ifdef AKIRA_LSFG
+void Deko3dRenderer::configureLsfg(int fps, int width, int height)
+{
+    if (!m_stream.lsfgEnabled() || fps != 30 || width != 1280 || height != 720) return;
+    std::string error;
+    auto engine = NativeLsfg::prepare(m_stream.lsfgPerformance(), m_stream.flowDivisor(),
+        "sdmc:/switch/akira/lsfg/Lossless.dll", "sdmc:/switch/akira/lsfg", error);
+    if (!engine || !engine->initializeGpu(m_device, width, height, error)) {
+        log::warning("LSFG: {}", error);
+        return;
+    }
+    lsfgQueue = dk::QueueMaker{m_device}
+        .setFlags(DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull)
+        .setCommandMemorySize(0x100000).setPerWarpScratchMemorySize(0x10000).create();
+    if (lsfgQueue) lsfg = std::move(engine);
+}
+#endif
+
 void Deko3dRenderer::setPaused(bool paused)
 {
+#ifdef AKIRA_LSFG
+    if (paused) resetHistory.store(true);
+#endif
     m_paused.store(paused, std::memory_order_relaxed);
     if (m_presentation)
         m_presentation->paused(paused);
@@ -762,7 +786,14 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
 
     writeColourUniform();
 
+#ifdef AKIRA_LSFG
+    const bool generating = lsfg && !lsfgFailed && m_frame_width == 1280 && m_frame_height == 720;
+    const bool fresh = arriving.has_value();
+    if (!generating) resetHistory.store(true);
+    if (!generating && m_fsr_pending)
+#else
     if (m_fsr_pending)
+#endif
     {
         m_gpu.waitIdle();
         initFsr();
@@ -788,6 +819,53 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
     if (m_current_mapping_index < 0)
         return;
 
+#ifdef AKIRA_LSFG
+    originalPending = false;
+    auto blit = [&](const dk::Image& image) {
+        auto commands = frame.buffer();
+        const auto size = m_gpu.displaySize();
+        commands.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+        commands.blitImage(dk::ImageView{image}, {0,0,0,1280,720,1}, dk::ImageView{frame.target()},
+            {0,0,0,static_cast<uint32_t>(size.width),static_cast<uint32_t>(size.height),1}, DkBlitFlag_FilterLinear);
+        commands.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+    };
+    if (generating && !fresh && pendingImage && !resetHistory.load())
+    {
+        blit(*pendingImage);
+        pendingImage = nullptr;
+        recordPresentedFrame();
+        return;
+    }
+    if (generating && fresh && !m_paused.load())
+    {
+        pendingImage = nullptr;
+        const auto now = std::chrono::steady_clock::now();
+        if (resetHistory.exchange(false) || now - lastSample > std::chrono::milliseconds(65))
+            lsfg->reset();
+        lastSample = now;
+        auto commands = frame.buffer();
+        dk::ImageView history{*lsfg->input()};
+        commands.bindRenderTargets(&history);
+        commands.setViewports(0, {{0,0,1280,720,0,1}});
+        commands.setScissors(0, {{0,0,1280,720}});
+        frame.run(m_video_cmdlist);
+        const dk::Image* generated{};
+        const dk::Image* original{};
+        std::string error;
+        const bool ok = lsfg->record(commands, generated, original, error);
+        frame.restoreTarget();
+        if (ok)
+        {
+            originalPending = generated != nullptr;
+            pendingImage = generated ? original : nullptr;
+            blit(generated ? *generated : *original);
+            recordPresentedFrame();
+            return;
+        }
+        log::warning("LSFG: {}", error);
+        lsfgFailed = true;
+    }
+#endif
     if (m_fsr_enabled)
     {
         frame.run(m_fsr_easu_cmdlist);
@@ -934,6 +1012,11 @@ void Deko3dRenderer::cleanup()
 
     m_gpu.waitIdle();
 
+#ifdef AKIRA_LSFG
+    if (lsfgQueue) lsfgQueue.waitIdle();
+    lsfg.reset();
+    lsfgQueue = nullptr;
+#endif
     m_frame_mappings.clear();
     m_current_mapping_index = -1;
 

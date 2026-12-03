@@ -1,3 +1,4 @@
+#include "platform/pads/extended/pad_path_fx.hpp"
 #include "platform/pads/extended/pad_path.hpp"
 #include "platform/pad_settings/extended/provider.hpp"
 #include "log/log.hpp"
@@ -109,11 +110,7 @@ public:
 
     void readTriggers(libchiaking::controllers::ControllerState& state) override
     {
-        if (!m_extended.hasFreshAnalogState())
-            return;
-
-        state.l2 = m_extended.l2();
-        state.r2 = m_extended.r2();
+        (void)state;
     }
 
     std::optional<HidSixAxisSensorState> readGyro() override
@@ -208,24 +205,24 @@ constexpr HidNpadIdType kScanOrder[] = {
 
 namespace {
 
-std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& devices, bool haveDevices);
+std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& devices, bool haveDevices, bool fx);
 
 } // namespace
 
-std::vector<platform::PadDescription> DescribePads(ExtendedInputManager& extended)
+std::vector<platform::PadDescription> DescribePads(ExtendedInputManager& extended, bool fx)
 {
     AkiraInputDeviceList devices{};
     const bool haveDevices = extended.listDevices(&devices);
 
-    return DescribeWith(devices, haveDevices);
+    return DescribeWith(devices, haveDevices, fx);
 }
 
-std::vector<platform::PadDescription> DescribePads()
+std::vector<platform::PadDescription> DescribePads(bool fx)
 {
     AkiraInputDeviceList devices{};
     const bool haveDevices = ExtendedInputManager::listDevicesOnce(&devices);
 
-    return DescribeWith(devices, haveDevices);
+    return DescribeWith(devices, haveDevices, fx);
 }
 
 namespace {
@@ -280,7 +277,7 @@ bool NpadBluetoothAddress(HidNpadIdType npad, uint8_t* out)
     return false;
 }
 
-std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& devices, bool haveDevices)
+std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& devices, bool haveDevices, bool fx)
 {
     std::vector<platform::PadDescription> out;
 
@@ -314,7 +311,7 @@ std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& d
                 }
             }
 
-            if (mc == nullptr) {
+            if (mc == nullptr && !haveNpadAddr && devices.count == 1 && ExternalFullKeyCount() == 1) {
                 for (uint8_t i = 0; i < devices.count && i < AKIRA_INPUT_MAX_LISTED_DEVICES; i++) {
                     if (taken[i]) {
                         continue;
@@ -375,6 +372,15 @@ std::vector<platform::PadDescription> DescribeWith(const AkiraInputDeviceList& d
         } else if (styleSet & HidNpadStyleTag_NpadFullKey) {
             desc.kind  = platform::PadPathKind::SwitchPro;
             desc.style = HidNpadStyleTag_NpadFullKey;
+            if (fx && !haveDevices && ExternalFullKeyCount() == 1 && DualsenseFxClient::connected()) {
+                desc.fx_backend = true;
+                desc.kind = platform::PadPathKind::McGeneric;
+                desc.label = "DualSense (DualSenseFX)";
+                desc.vendor_id = 0x054c; desc.product_id = 0x0ce6;
+                desc.caps.analog_triggers = true;
+                out.push_back(desc);
+                continue;
+            }
             const bool backendEnumerated = haveDevices && devices.count > 0;
             desc.label = backendEnumerated ? "Pro Controller" : "Controller";
         } else if (styleSet & HidNpadStyleTag_NpadJoyDual) {
@@ -412,7 +418,7 @@ PadDriverState ResolvePadDriverState(const platform::PadDescription& desc,
     in.ownership_refused = ExtendedInputManager::outputOwnershipRefused();
 
     in.wanted        = true;
-    in.address_valid = true;
+    in.address_valid = desc.has_address;
     in.owns_output   = !in.ownership_refused;
 
     const PadOutputState state = ResolvePadOutput(in);
@@ -428,6 +434,8 @@ PadDriver ResolvePadDriver(const platform::PadDescription& desc, ExtendedInputMa
 std::unique_ptr<PadPath> MakePath(const platform::PadDescription& desc, ExtendedInputManager& extended,
                                   const play::ControllerSettings& controllers)
 {
+    if (desc.fx_backend)
+        return std::make_unique<DualsenseFxPath>(desc.npad, controllers, extended.rumble());
     switch (desc.kind) {
         case platform::PadPathKind::McPsNative: {
             const PsModel* model = FindPsModel(desc.vendor_id, desc.product_id);

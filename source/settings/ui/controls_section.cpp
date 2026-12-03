@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "play/controller_settings.hpp"
 #include "app/app_settings.hpp"
 #include "settings/ui/setting_rows.hpp"
 
@@ -51,11 +52,20 @@ auto ControlsSection::body(composition::Context& context) const -> composition::
     if (pads.empty())
         pads.push_back(rows.value(rows.text("akira/settings/connected_controllers"),
             rows.text("akira/settings/connected_controllers_none")));
+    auto& config = model->parts().controllers;
     return structure::Form(
         rows.section(rows.text("akira/settings/session_heading"),
             rows.toggle(rows.text("akira/settings/sleep_on_exit"), "settings/sleepOnExit",
                 [&app] { return app.sleepOnExit(); }, [&app](bool value) { app.setSleepOnExit(value); })),
         rows.section(rows.text("akira/settings/buttons_heading"),
+            rows.picker<int>("Stream menu shortcut", "",
+                {{0,"Controller default"}, {1,"Minus"}, {2,"Plus"}, {3,"L3 + R3"}, {4,"L + R"}, {5,"ZL + ZR"}, {6,"Plus + Minus"}},
+                [&config] { return static_cast<int>(config.menuShortcut()); },
+                [&config](int v) { config.setMenuShortcut(static_cast<input::MenuShortcut>(v)); }),
+            rows.picker<int>("Hold duration", "", {{500,"0.5 s"}, {1000,"1 s"}, {2000,"2 s"}, {3000,"3 s"}},
+                [&config] { return config.menuHoldMs(); }, [&config](int v) { config.setMenuHoldMs(v); }),
+            rows.toggle("DualSenseFX bridge", "", [&config] { return config.dualsenseFx(); },
+                [&config](bool v) { config.setDualsenseFx(v); }),
             rows.link(rows.text("akira/settings/button_mapping"), rows.text("akira/common/configure"),
                 "settings/buttonMapping", [edit] { edit->open(SettingsModel::Detail::Mapping); })),
         rows.section(rows.text("akira/settings/connected_controllers"), std::move(pads)))

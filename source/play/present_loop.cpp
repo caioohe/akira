@@ -74,6 +74,13 @@ void PresentLoop::present(PresentTiming::Kind kind, std::unique_lock<std::mutex>
     }
     timing.presented(kind, PresentTiming::Stamps{ .ready = ready, .submitted = shown->submitted, .presented = shown->presented });
     lastPresent = shown->presented;
+    followup.reset();
+    if (kind == PresentTiming::Kind::frame && target.needsFollowup())
+    {
+        followup = ready + std::chrono::microseconds(16667);
+        nudges.fetch_add(1, std::memory_order_release);
+        wake.notify_all();
+    }
     if (const std::optional<std::string> line = timing.report(shown->presented))
         log::info("{}", *line);
 }
@@ -86,6 +93,18 @@ void PresentLoop::repaint(std::stop_token stop)
         if (held.load(std::memory_order_acquire) && lastPresent && followScenes(stop, lock))
             continue;
         const std::uint64_t seen = nudges.load(std::memory_order_acquire);
+        if (followup && !held.load(std::memory_order_acquire))
+        {
+            const auto due = *followup;
+            if (Clock::now() >= due)
+            {
+                followup.reset();
+                present(PresentTiming::Kind::repaint, lock);
+            }
+            else
+                wake.wait_until(lock, stop, due, [this, seen] { return nudges.load() != seen; });
+            continue;
+        }
         static_cast<void>(wake.wait_for(lock, stop, pacing.stallRepaint,
             [this, seen] { return nudges.load(std::memory_order_acquire) != seen; }));
         if (stop.stop_requested())

@@ -45,6 +45,9 @@ void StreamSettings::read(const toml::table& config)
         : RendererKind::Drako3d;
 
     const auto picture = config["picture"];
+    lsfg = picture["lsfg_enabled"].value_or(false);
+    performance = picture["lsfg_performance"].value_or(true);
+    setFlowDivisor(picture["lsfg_flow_divisor"].value_or(4));
     if (auto val = picture["dithering_enabled"].value<bool>())
         dithering = *val;
     if (auto val = picture["dithering_strength"].value<double>())
@@ -63,7 +66,7 @@ void StreamSettings::read(const toml::table& config)
         overlayY = static_cast<float>(*val);
     const auto overlay = config["overlay"];
     appearance.level = parsed(DiagnosticsAppearance::levels, &StreamSettings::levelName,
-        overlay["diagnostics_level"].value_or(std::string_view()), appearance.level);
+        overlay["diagnostics_level"].value_or(overlay["stats_mode"].value_or(std::string_view())), appearance.level);
     appearance.glass = parsed(DiagnosticsAppearance::glasses, &StreamSettings::glassName,
         overlay["diagnostics_glass"].value_or(std::string_view()), appearance.glass);
     appearance.layout = parsed(DiagnosticsAppearance::layouts, &StreamSettings::layoutName,
@@ -97,6 +100,9 @@ void StreamSettings::write(toml::table& config) const
     video.insert("renderer", renderer == RendererKind::Drako3d ? "drako3d" : "vulkan");
 
     toml::table picture;
+    if (lsfg) picture.insert("lsfg_enabled", true);
+    if (!performance) picture.insert("lsfg_performance", false);
+    if (flow != 4) picture.insert("lsfg_flow_divisor", flow);
     picture.insert("dithering_enabled", dithering);
     picture.insert("dithering_strength", static_cast<double>(ditherStrength));
     picture.insert("rcas_enabled", rcas);

@@ -231,6 +231,7 @@ bool Session::InitVideo(int video_width, int video_height)
     }
 
     const akira::platform::VideoProvider::FrameHooks hooks{
+        .requestedFps = m_requested_fps,
         .arriving = [this](const akira::platform::FrameInfo& frame) { frameArriving(frame); },
         .presented = [this] {
             m_packets_since_frame.store(0, std::memory_order_relaxed);
@@ -548,6 +549,11 @@ void Session::setRequestedProfile(int width, int height, int fps, int bitrate, b
 
 void Session::setVideoPaused(bool paused)
 {
+    {
+        auto& pads = m_platform.pads();
+        std::lock_guard lock(pads.mutex());
+        if (auto* pad = pads.current()) pad->setFeedbackPaused(paused);
+    }
     if (akira::platform::VideoRenderer* renderer = m_video->renderer())
         renderer->setPaused(paused);
 }

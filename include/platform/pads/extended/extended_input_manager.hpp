@@ -285,6 +285,7 @@ private:
     static constexpr int kMaxRawSlots = libchiaking::controllers::SeatNumber::count;
 
     struct RawSlot {
+        mutable Mutex lock{};
         mutable std::atomic<uint32_t> seq{0};
         AkiraInputRawReport           report{};
         std::atomic<uint32_t>         published_ms{0};

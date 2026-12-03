@@ -20,6 +20,7 @@
 #include "platform/video/deko3d/shader.hpp"
 #include "platform/video/deko3d/shader_source.hpp"
 
+class NativeLsfg;
 namespace akira::network {
 class WireGuardManager;
 }
@@ -46,6 +47,11 @@ public:
     bool isInitialized() const override { return m_initialized; }
     void draw(const VideoFrame& frame);
     void presentFrame(const VideoFrame& frame);
+#ifdef AKIRA_LSFG
+    void configureLsfg(int fps, int width, int height);
+    auto computeQueue() const -> dk::Queue override { return lsfgQueue; }
+    bool pendingOriginal() const override { return originalPending; }
+#endif
     void cleanup() override;
     void waitIdle() override;
 
@@ -61,6 +67,14 @@ public:
     void setColour(const play::ColourAdjustments& colour) override;
 
 private:
+#ifdef AKIRA_LSFG
+    std::unique_ptr<NativeLsfg> lsfg;
+    dk::UniqueQueue lsfgQueue;
+    const dk::Image* pendingImage = nullptr;
+    bool originalPending = false, lsfgFailed = false;
+    std::atomic<bool> resetHistory{true};
+    std::chrono::steady_clock::time_point lastSample{};
+#endif
     GpuHost& m_gpu;
     const video::OverlayPalette& m_palette;
     std::unique_ptr<Presentation> m_presentation;

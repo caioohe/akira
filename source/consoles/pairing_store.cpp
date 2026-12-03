@@ -128,6 +128,7 @@ void PairingStore::write(toml::table& config) const
     toml::array consoleRows;
     for (const SavedConsole& console : consoles)
         consoleRows.push_back(rowOf(console));
+    config.erase("paired_consoles");
     if (!consoleRows.empty())
         config.insert("paired_consoles", std::move(consoleRows));
     accounts::ProfileTables::each(config, [this](libchiaking::AccountId account, toml::table& profile) {
@@ -138,6 +139,8 @@ void PairingStore::write(toml::table& config) const
         }
         if (!owned.empty())
             profile.insert_or_assign("pairings", std::move(owned));
+        else
+            profile.erase("pairings");
     });
 }
 

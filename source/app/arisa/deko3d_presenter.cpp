@@ -69,6 +69,7 @@ void Deko3dPresenter::CommandSlot::submit(dk::Queue queue)
 
 Deko3dPresenter::Recorder::Recorder(const Deko3dHost& host, dk::CmdBuf commands, const Gpu::FrameTarget& frame)
     : commands(commands)
+    , host(host)
     , frame(frame)
 {
     commands.bindRenderTargets(&frame.view);
@@ -78,6 +79,25 @@ Deko3dPresenter::Recorder::Recorder(const Deko3dHost& host, dk::CmdBuf commands,
     commands.clearColor(0, DkColorMask_RGBA, 0.0f, 0.0f, 0.0f, 1.0f);
     host.bindDescriptors(commands);
 }
+
+#ifdef AKIRA_LSFG
+void Deko3dPresenter::Recorder::restoreTarget()
+{
+    commands.bindRenderTargets(&frame.view);
+    commands.setViewports(0, {{0, 0, static_cast<float>(frame.width), static_cast<float>(frame.height), 0, 1}});
+    commands.setScissors(0, {{0, 0, frame.width, frame.height}});
+    host.bindDescriptors(commands);
+}
+void Deko3dPresenter::CommandSlot::submitOnCompute(dk::Queue display, dk::Queue compute)
+{
+    display.signalFence(acquired, true);
+    display.flush();
+    compute.waitFence(acquired);
+    submit(compute);
+    compute.flush();
+    display.waitFence(done);
+}
+#endif
 
 void Deko3dPresenter::Recorder::run(DkCmdList list)
 {
@@ -337,7 +357,12 @@ auto Deko3dPresenter::present(play::PresentTiming::Kind, play::PresentTiming&)
             log::warning("[PRESENT] the overlay was not recorded: {}", recorded.error().explanation());
     }
     startReadback(commands, *frame);
-    slot.submit(*queue);
+#ifdef AKIRA_LSFG
+    if (auto compute = pass.computeQueue())
+        slot.submitOnCompute(*queue, compute);
+    else
+#endif
+        slot.submit(*queue);
     {
         const std::scoped_lock lock(captureMutex);
         if (reading)

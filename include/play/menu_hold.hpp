@@ -10,12 +10,13 @@ public:
 
     static constexpr std::chrono::seconds holdTime{3};
 
-    bool update(bool pressed, Clock::time_point now);
+    bool update(bool pressed, Clock::time_point now, std::chrono::milliseconds duration = holdTime);
     bool held() const { return holding; }
     std::chrono::seconds heldFor(Clock::time_point now) const;
 
 private:
     Clock::time_point start;
+    bool fired = false;
     bool holding = false;
 };
 

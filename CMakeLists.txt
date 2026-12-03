@@ -88,12 +88,16 @@ if (NOT AKIRA_CLOUD)
     list(FILTER MAIN_SRC EXCLUDE REGEX "/source/cloud/(service|library_listing|library_status|catalog_rows|cloud_shortcuts|game_badges|game_actions|game_facts|release_notice|title_refresh_cooldown|launch_checks|fetch_progress|start_steps|cloud_connect_task)\\.cpp$")
     list(FILTER MAIN_SRC EXCLUDE REGEX "/source/(cloud/ui/[a-z_]+|app/arisa/psn_cloud_desk)\\.cpp$")
 endif()
+option(AKIRA_LSFG "Build frame generation on Switch 1" OFF)
 include(platform)
 
 if (AKIRA_VULKAN)
     list(FILTER MAIN_SRC EXCLUDE REGEX "/source/app/arisa/deko3d_(host|presenter)\\.cpp$")
 else()
     list(FILTER MAIN_SRC EXCLUDE REGEX "/source/app/arisa/vulkan_(host|presenter)\\.cpp$")
+endif()
+if (NOT AKIRA_LSFG OR PLATFORM_SWITCH2)
+    list(FILTER MAIN_SRC EXCLUDE REGEX "/deko3d/lsfg/")
 endif()
 set(AKIRA_SHELL_SRC ${MAIN_SRC})
 list(FILTER AKIRA_SHELL_SRC INCLUDE REGEX "/source/(app/arisa|[a-z]+/ui)/")
@@ -167,6 +171,7 @@ set(AKIRA_SERVICE_LIBRARIES
 )
 target_link_libraries(${AKIRA_TARGET} PRIVATE ${AKIRA_SERVICE_LIBRARIES})
 
+include(lsfg)
 include(arisa_shell)
 
 # deko3d shader compilation + uam runtime link

@@ -52,6 +52,9 @@ bool Deko3dVideoProvider::startRenderer(int width, int height, FrameHooks hooks)
         m_presentation.stream, m_presentation.streamState, m_presentation.wireGuard, m_presentation.palette);
     if (!renderer->initialize(width, height))
         return false;
+#ifdef AKIRA_LSFG
+    renderer->configureLsfg(hooks.requestedFps, width, height);
+#endif
     m_renderer = std::move(renderer);
 
     m_decoder->setFrameReadyCallback([this, hooks = std::move(hooks)](const VideoFrame& frame) {

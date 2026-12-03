@@ -39,6 +39,7 @@ public:
 
         [[nodiscard]] virtual auto present(PresentTiming::Kind kind, PresentTiming& timing)
             -> std::expected<Presented, PresentTiming::Miss> = 0;
+        virtual bool needsFollowup() const { return false; }
         virtual void swapInterval(std::uint32_t interval) = 0;
         virtual auto awaitScene(std::chrono::milliseconds limit) -> Scene = 0;
     };
@@ -66,6 +67,7 @@ private:
     std::condition_variable_any wake;
     PresentTiming timing;
     std::optional<std::uint32_t> appliedInterval;
+    std::optional<Clock::time_point> followup;
     std::optional<Clock::time_point> lastPresent;
     std::atomic<bool> held{ false };
     std::atomic<std::uint64_t> nudges{ 0 };

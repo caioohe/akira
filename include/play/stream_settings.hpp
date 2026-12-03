@@ -81,6 +81,12 @@ public:
     auto volume() const -> Volume { return streamVolume; }
     void setVolume(Volume chosen) { streamVolume = chosen; }
 
+    bool lsfgEnabled() const { return lsfg; }
+    void setLsfgEnabled(bool v) { lsfg = v; }
+    bool lsfgPerformance() const { return performance; }
+    void setLsfgPerformance(bool v) { performance = v; }
+    int flowDivisor() const { return flow; }
+    void setFlowDivisor(int v) { flow = v == 2 ? 2 : 4; }
     bool ditheringEnabled() const { return dithering; }
     void setDitheringEnabled(bool enabled) { dithering = enabled; }
     float ditheringStrength() const { return ditherStrength; }
@@ -105,6 +111,8 @@ public:
     void setRequestIdrOnFecFailure(bool enabled) { idrOnFecFailure = enabled; }
 
 private:
+    bool lsfg = false, performance = true;
+    int flow = 4;
     struct Video {
         VideoResolution resolution;
         VideoFps fps;

@@ -79,6 +79,10 @@ int UpdateManager::compareSemver(const std::string& aStr, const std::string& bSt
 UpdateInfo UpdateManager::checkForUpdate(const std::string& channel) {
     UpdateInfo result;
     result.channel = channel;
+#ifdef AKIRA_LSFG
+    result.error = "Install an LSFG build manually to keep frame generation.";
+    return result;
+#endif
 
     HttpRequest req;
     req.url = releasesUrl;

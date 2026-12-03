@@ -1,5 +1,7 @@
 #pragma once
 
+#include "play/menu_shortcut.hpp"
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -40,6 +42,12 @@ public:
 
     void write(toml::table& config) const override;
 
+    auto menuShortcut() const { return shortcut.load(); }
+    void setMenuShortcut(input::MenuShortcut v) { shortcut.store(v); }
+    int menuHoldMs() const { return holdMs.load(); }
+    void setMenuHoldMs(int v) { holdMs.store(input::NormalizeMenuHoldMs(v)); }
+    bool dualsenseFx() const { return fx.load(); }
+    void setDualsenseFx(bool v) { fx.store(v); }
     HapticPreset hapticPreset() const { return haptic; }
 
     GyroSource gyroSource() const { return gyro; }
@@ -82,6 +90,9 @@ private:
 
     settings::SettingsStore& store;
 
+    std::atomic<input::MenuShortcut> shortcut{input::MenuShortcut::Default};
+    std::atomic<int> holdMs{3000};
+    std::atomic<bool> fx{false};
     HapticPreset haptic = HapticPreset::Disabled;
     GyroSource gyro = GyroSource::Auto;
     std::map<std::string, RumbleProfile> rumbleProfiles;

@@ -82,11 +82,9 @@ void McGenericPath::sendRumble(float left, float right, float freqLow, float fre
 
 void McGenericPath::readTriggers(libchiaking::controllers::ControllerState& state)
 {
-    if (!m_extended.hasFreshAnalogState())
-        return;
-
-    state.l2 = m_extended.l2();
-    state.r2 = m_extended.r2();
+    // The extended snapshot belongs to a specific Bluetooth controller, not
+    // whichever generic pad happens to be selected. Keep its mapped triggers.
+    (void)state;
 }
 
 McPsNativePath::McPsNativePath(HidNpadIdType npad, ExtendedInputManager& extended,
@@ -218,12 +216,15 @@ void McPsNativePath::sendLightbar(uint8_t red, uint8_t green, uint8_t blue)
     m_extended.setGameLightbar(red, green, blue);
 }
 
-bool McPsNativePath::menuHeld() const
+bool McPsNativePath::menuHeld(input::MenuShortcut shortcut) const
 {
-    if (!m_report_valid)
-        return McGenericPath::menuHeld();
-
-    return (m_report.buttons & PsButton_Options) != 0;
+    if (!m_report_valid) return McGenericPath::menuHeld(shortcut);
+    const auto b = m_report.buttons;
+    return MenuShortcutHeld(shortcut, (b&PsButton_Options)!=0, {
+        (b&PsButton_Create)!=0, (b&PsButton_Options)!=0,
+        (b&PsButton_L3)!=0, (b&PsButton_R3)!=0,
+        (b&PsButton_L1)!=0, (b&PsButton_R1)!=0,
+        (b&PsButton_L2)!=0, (b&PsButton_R2)!=0});
 }
 
 void McPsNativePath::readTriggers(libchiaking::controllers::ControllerState& state)

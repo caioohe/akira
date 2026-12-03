@@ -45,11 +45,13 @@ void ExtendedPadProvider::open()
 
 void ExtendedPadProvider::close()
 {
-    m_extended.shutdown();
+    m_secondary_paths.clear();
+    m_couch_roster.clear();
     if (m_path) {
         m_path.reset();
         ++m_path_generation;
     }
+    m_extended.shutdown();
 }
 
 platform::Pad* ExtendedPadProvider::acquire(Callbacks& callbacks)
@@ -74,7 +76,7 @@ platform::Pad* ExtendedPadProvider::current()
 
 std::vector<platform::PadDescription> ExtendedPadProvider::scanPads() const
 {
-    return akira::platform::extended::DescribePads();
+    return akira::platform::extended::DescribePads(m_controllers.dualsenseFx());
 }
 
 play::RumbleProfile ExtendedPadProvider::primaryRumbleProfile() const
@@ -207,7 +209,7 @@ std::vector<platform::PadDescription> ExtendedPadProvider::describePads()
 
 std::vector<platform::PadDescription> ExtendedPadProvider::describePadsLocked()
 {
-    return akira::platform::extended::DescribePads(m_extended);
+    return akira::platform::extended::DescribePads(m_extended, m_controllers.dualsenseFx());
 }
 
 bool ExtendedPadProvider::backendAvailable() const
@@ -300,7 +302,7 @@ void ExtendedPadProvider::retryPathIdentification()
     m_identify_next = now + 1000;
 
     for (const auto& desc : describePadsLocked()) {
-        if (desc.kind != akira::platform::PadPathKind::McPsNative)
+        if (desc.kind != akira::platform::PadPathKind::McPsNative && !desc.fx_backend)
             continue;
         if (m_couch_roster.find(desc.npad) != m_couch_roster.end())
             continue;

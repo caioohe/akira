@@ -18,6 +18,10 @@ class FrameRecorder {
 public:
     virtual ~FrameRecorder() = default;
 
+#ifdef AKIRA_LSFG
+    virtual auto buffer() -> dk::CmdBuf = 0;
+    virtual void restoreTarget() = 0;
+#endif
     virtual void run(DkCmdList list) = 0;
     virtual void settle() = 0;
     virtual void flush() = 0;
@@ -28,6 +32,10 @@ class FramePass {
 public:
     virtual ~FramePass() = default;
 
+#ifdef AKIRA_LSFG
+    virtual auto computeQueue() const -> dk::Queue { return {}; }
+    virtual bool pendingOriginal() const { return false; }
+#endif
     virtual void record(FrameRecorder& frame) = 0;
 };
 

@@ -58,9 +58,9 @@ PadDriverState ResolvePadDriverState(const platform::PadDescription& desc,
 PadDriver ResolvePadDriver(const platform::PadDescription& desc, ExtendedInputManager& extended,
                            const play::ControllerSettings& controllers);
 
-std::vector<platform::PadDescription> DescribePads(ExtendedInputManager& extended);
+std::vector<platform::PadDescription> DescribePads(ExtendedInputManager& extended, bool fx);
 
-std::vector<platform::PadDescription> DescribePads();
+std::vector<platform::PadDescription> DescribePads(bool fx);
 
 std::unique_ptr<PadPath> MakePath(const platform::PadDescription& desc, ExtendedInputManager& extended,
                                   const play::ControllerSettings& controllers);

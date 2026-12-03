@@ -1,3 +1,4 @@
+#include "play/controller_settings.hpp"
 #include "app/arisa/stream_driver.hpp"
 
 #include <arisa/composition/overlay_layer.hpp>
@@ -515,7 +516,7 @@ void StreamDriver::followMenu()
 {
     play::InputManager* input = services.session.get().getInputManager();
     const bool held = input != nullptr && input->menuHeld();
-    if (menuHold.update(held, play::MenuHold::Clock::now()))
+    if (menuHold.update(held, play::MenuHold::Clock::now(), std::chrono::milliseconds(services.controllers.menuHoldMs())))
         openDock();
 }
 

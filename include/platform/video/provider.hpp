@@ -29,6 +29,7 @@ class VideoProvider
 public:
     struct FrameHooks
     {
+        int requestedFps = 0;
         std::function<void(const FrameInfo&)> arriving;
         std::function<void()> presented;
     };

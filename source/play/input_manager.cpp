@@ -207,6 +207,7 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     }
 
     pad.readTriggers(state);
+    pad.readButtons(state);
     }
 
     HidAnalogStickState left = pad.stickPos(0);
@@ -254,7 +255,7 @@ void InputManager::update(libchiaking::controllers::ControllerInput& input, std:
 
     pad->poll();
     flushRumble(*pad);
-    m_menu_held.store(pad->menuHeld(), std::memory_order_release);
+    m_menu_held.store(pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
 
     m_chord.update(m_screenshot_chord.load(std::memory_order_acquire) ? pad->heldButtons() : 0);
     m_swallowed = m_chord.swallowing() ? play::ScreenshotChord::stick : 0;
