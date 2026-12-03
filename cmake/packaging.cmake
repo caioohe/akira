@@ -1,3 +1,5 @@
+file(WRITE "${CMAKE_BINARY_DIR}/build_info.txt"
+    "Akira ${APP_VERSION} (${BUILD_CHANNEL})\nCommit: ${GIT_COMMIT}\nBuild: ${BUILD_DATE}\n")
 # Build NRO
 set(BUILD_FONT_DIR ${CMAKE_BINARY_DIR}/resources/font)
 set(AKIRA_OVERLAY_COMMANDS)
@@ -16,6 +18,8 @@ add_custom_target(${AKIRA_TARGET}.nro
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_RESOURCES} ${CMAKE_BINARY_DIR}/resources
     COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_BINARY_DIR}/resources/platform ${CMAKE_BINARY_DIR}/resources/video ${AKIRA_ROMFS_DROPPED}
     ${AKIRA_OVERLAY_COMMANDS}
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_BINARY_DIR}/build_info.txt ${CMAKE_BINARY_DIR}/resources/build_info.txt
     COMMAND ${NX_ELF2NRO_EXE} ${AKIRA_TARGET}.elf ${AKIRA_TARGET}.nro
         --icon=${PROJECT_ICON}
         --nacp=${AKIRA_TARGET}.nacp

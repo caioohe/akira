@@ -239,7 +239,7 @@ private:
 
     uint64_t m_render_frame_count = 0;
     std::chrono::steady_clock::time_point m_render_fps_start;
-    float m_render_fps = 0.0f;
+    std::atomic<float> m_render_fps{0.0f};
     bool m_render_fps_init = false;
 
 };

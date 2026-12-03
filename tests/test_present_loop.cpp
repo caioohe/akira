@@ -37,6 +37,8 @@ public:
         return PresentLoop::Presented{ .submitted = now, .presented = now };
     }
 
+    bool needsFollowup() const override { return interpolate; }
+    bool interpolate = false;
     void swapInterval(std::uint32_t interval) override { intervals.push_back(interval); }
 
     auto awaitScene(std::chrono::milliseconds limit) -> PresentLoop::Scene override
@@ -278,4 +280,29 @@ TEST(volume_and_colour_adjustments_clamp_and_round_to_their_step)
     const std::array<float, 4> constants = Colour(0.1, 1.2, 0.8, 1.5).shaderConstants();
     CHECK(std::abs(constants[0] - 0.1F) < 1e-6F);
     CHECK(std::abs(constants[3] - 1.5F) < 1e-6F);
+}
+
+
+TEST(frame_generation_adds_one_display_tick_without_another_decode)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    CHECK(waitFor([&] { return target.repaints.load() == 1; }));
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 1);
+    CHECK_EQ(target.frames.load(), 1);
+}
+
+TEST(frame_generation_pause_cancels_followup)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    target.overlay = false;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    loop.paused(true);
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 0);
 }

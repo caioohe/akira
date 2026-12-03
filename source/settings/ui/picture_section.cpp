@@ -95,6 +95,7 @@ auto PictureSection::body(composition::Context& context) const -> composition::E
         generation.push_back(rows.picker<int>("Motion estimation resolution", "", {{2,"1/2"}, {4,"1/4"}},
             [&settings] { return settings.flowDivisor(); }, [&settings](int v) { settings.setFlowDivisor(v); }));
     }
+    generation.push_back(rows.note("Requires a 720p / 30 FPS stream. Changes apply on reconnect.", false));
     sections.push_back(rows.section("Lossless Scaling", std::move(generation)));
 #endif
     sections.push_back(adjustments(rows));
