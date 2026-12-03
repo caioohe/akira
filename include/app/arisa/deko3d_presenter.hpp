@@ -56,6 +56,10 @@ private:
         auto idle() -> bool;
         auto begin() -> dk::CmdBuf;
         void submit(dk::Queue queue);
+#ifdef AKIRA_LSFG
+        void submitOnCompute(dk::Queue display, dk::Queue compute);
+        dk::Fence acquired{};
+#endif
 
     private:
         static void grow(void* user, DkCmdBuf buffer, std::size_t minimum);
@@ -72,6 +76,10 @@ private:
     public:
         Recorder(const Deko3dHost& host, dk::CmdBuf commands, const Gpu::FrameTarget& frame);
 
+#ifdef AKIRA_LSFG
+        auto buffer() -> dk::CmdBuf override { return commands; }
+        void restoreTarget() override;
+#endif
         void run(DkCmdList list) override;
         void settle() override;
         void flush() override;
@@ -79,6 +87,7 @@ private:
 
     private:
         dk::CmdBuf commands;
+        const Deko3dHost& host;
         const Gpu::FrameTarget& frame;
     };
 
@@ -103,6 +112,9 @@ private:
 
     auto present(play::PresentTiming::Kind kind, play::PresentTiming& timing)
         -> std::expected<play::PresentLoop::Presented, play::PresentTiming::Miss> override;
+#ifdef AKIRA_LSFG
+    bool needsFollowup() const override { return pass.pendingOriginal(); }
+#endif
     void swapInterval(std::uint32_t interval) override;
     auto awaitScene(std::chrono::milliseconds limit) -> play::PresentLoop::Scene override;
     [[nodiscard]] auto seize() -> bool;
