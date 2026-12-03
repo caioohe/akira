@@ -7,6 +7,9 @@ auto ComboCapture::buttons() -> const std::vector<SwitchButton>&
     static const std::vector<SwitchButton> all{
         SwitchButton::A, SwitchButton::B, SwitchButton::X, SwitchButton::Y,
         SwitchButton::L, SwitchButton::R, SwitchButton::ZL, SwitchButton::ZR,
+#if !AKIRA_PLATFORM_OUNCE
+        SwitchButton::Home, SwitchButton::Capture,
+#endif
         SwitchButton::Plus, SwitchButton::Minus, SwitchButton::StickL, SwitchButton::StickR,
         SwitchButton::LeftSL, SwitchButton::LeftSR, SwitchButton::RightSL, SwitchButton::RightSR,
         SwitchButton::Up, SwitchButton::Down, SwitchButton::Left, SwitchButton::Right,

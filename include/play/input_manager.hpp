@@ -83,6 +83,7 @@ public:
     void sendRumble(float left, float right, float freqLow, float freqHigh,
         float nonNativeScale = 1.0f);
     void setSystemButtonsActive(bool active);
+    void setSystemButtonsMenu(bool capture);
     bool takeSystemMenuRequest();
     bool menuHeld() const { return m_menu_held.load(std::memory_order_acquire); }
     void setScreenshotChord(bool enabled) { m_screenshot_chord.store(enabled, std::memory_order_release); }
@@ -121,7 +122,10 @@ private:
 #if !AKIRA_PLATFORM_OUNCE
     platform::extended::SystemButtons m_system_buttons;
 #endif
+    uint64_t m_system_button_bits = 0;
+    std::atomic<bool> m_mapped_menu_request{false};
     bool m_system_layout = false;
+    bool m_system_menu_mode = false;
     bool m_is_ps5 = false;
     SDL_Joystick* m_sdl_joystick_ptr[SDL_JOYSTICK_COUNT] = {nullptr};
 

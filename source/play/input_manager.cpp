@@ -88,6 +88,9 @@ void InputManager::cleanup()
     m_system_buttons.deactivate();
 #endif
     m_system_layout = false;
+    m_system_menu_mode = false;
+    m_system_button_bits = 0;
+    m_mapped_menu_request.store(false);
     m_menu_held.store(false, std::memory_order_release);
 
     for (int i = 0; i < SDL_JOYSTICK_COUNT; i++)
@@ -109,10 +112,15 @@ void InputManager::cleanup()
 void InputManager::setSystemButtonsActive(bool active)
 {
     std::lock_guard lock(m_state_mutex);
+    m_mapped_menu_request.store(false);
+    m_system_menu_mode = false;
+    m_system_button_bits = 0;
 #if !AKIRA_PLATFORM_OUNCE
-    if (active && m_controllers.switchSystemButtons())
+    if (active && (m_controllers.usesSystemButton(bits(SwitchButton::Home))
+        || m_controllers.usesSystemButton(bits(SwitchButton::Capture))))
     {
-        m_system_layout = m_system_buttons.activate();
+        m_system_layout = m_system_buttons.activate(m_controllers.usesSystemButton(bits(SwitchButton::Home)),
+            m_controllers.usesSystemButton(bits(SwitchButton::Capture)));
         if (!m_system_layout)
             log::warning("Switch system buttons unavailable. Launch Akira in full application mode.");
     }
@@ -126,11 +134,29 @@ void InputManager::setSystemButtonsActive(bool active)
 #endif
 }
 
+void InputManager::setSystemButtonsMenu(bool capture)
+{
+    std::lock_guard lock(m_state_mutex);
+    m_system_layout = false;
+    m_system_button_bits = 0;
+    m_mapped_menu_request.store(false);
+#if !AKIRA_PLATFORM_OUNCE
+    const auto& mapping = m_controllers.buttonMapping();
+    const auto menu = mapping.find(remapKey(RemapTarget::Menu));
+    capture = capture && menu != mapping.end() && menu->second.size() == 1
+        && menu->second.front() == bits(SwitchButton::Capture);
+    m_system_menu_mode = capture && m_system_buttons.activate(false, true);
+    if (!capture) m_system_buttons.deactivate();
+#else
+    static_cast<void>(capture);
+#endif
+}
+
 bool InputManager::takeSystemMenuRequest()
 {
     std::lock_guard lock(m_state_mutex);
 #if !AKIRA_PLATFORM_OUNCE
-    return m_system_buttons.active() && m_system_buttons.takeMenuRequest();
+    return m_system_menu_mode ? m_system_buttons.takeMenuRequest() : m_mapped_menu_request.exchange(false);
 #else
     return false;
 #endif
@@ -172,9 +198,8 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     const bool systemLayout = m_system_layout && &pad == m_pads.current();
 
     u64 buttons = mapped ? pad.heldButtons() & ~m_swallowed : 0;
-    const bool minusShare = systemLayout && mapped && (buttons & HidNpadButton_Minus);
     if (systemLayout)
-        buttons &= ~HidNpadButton_Minus;
+        buttons |= m_system_button_bits;
     u64 consumedButtons = 0;
 
     if (!mapped) {
@@ -248,12 +273,17 @@ void InputManager::applyPadInput(akira::platform::Pad& pad, libchiaking::control
     pad.readButtons(state);
     }
 
-    if (minusShare)
-        state.buttons |= button(libchiaking::controllers::ControllerButton::share);
-#if !AKIRA_PLATFORM_OUNCE
-    if (systemLayout && m_system_buttons.homeHeld())
-        state.buttons |= button(libchiaking::controllers::ControllerButton::ps);
-#endif
+    // Native Sony paths bypass the HOS map. System-button bindings must still
+    // reach the primary controller through the same user-selected mapping.
+    if (!mapped && systemLayout) {
+        const auto systemHeld = buttons | pad.heldButtons();
+        for (const auto& [target, combo] : m_controllers.buttonMapping()) {
+            if (combo.empty() || (target & 0xFF000000) || !m_controllers.isButtonEnabled(target)) continue;
+            if (std::ranges::any_of(combo, [this](uint64_t bit) { return (m_system_button_bits & bit) != 0; })
+                && std::ranges::all_of(combo, [systemHeld](uint64_t bit) { return (systemHeld & bit) != 0; }))
+                state.buttons |= target;
+        }
+    }
 
     HidAnalogStickState left = pad.stickPos(0);
     HidAnalogStickState right = pad.stickPos(1);
@@ -300,8 +330,27 @@ void InputManager::update(libchiaking::controllers::ControllerInput& input, std:
 
     pad->poll();
     flushRumble(*pad);
-    const bool controllerMenu = !m_system_layout || !pad->switchNative();
-    m_menu_held.store(controllerMenu && pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
+    m_system_button_bits = 0;
+#if !AKIRA_PLATFORM_OUNCE
+    if (m_system_layout)
+    {
+        if (m_system_buttons.homeHeld()) m_system_button_bits |= bits(SwitchButton::Home);
+        if (m_system_buttons.takeMenuRequest()) m_system_button_bits |= bits(SwitchButton::Capture);
+    }
+#endif
+    const auto& mapping = m_controllers.buttonMapping();
+    const auto menu = mapping.find(remapKey(RemapTarget::Menu));
+    const uint64_t held = pad->heldButtons() | m_system_button_bits;
+    bool menuHeld = menu != mapping.end() && !menu->second.empty()
+        && std::ranges::all_of(menu->second, [held](uint64_t bit) { return (held & bit) != 0; });
+    if (menuHeld && (m_system_button_bits & bits(SwitchButton::Capture)))
+    {
+        m_mapped_menu_request.store(true);
+        menuHeld = false;
+    }
+    if (!pad->switchNative())
+        menuHeld = menuHeld || pad->menuHeld(m_controllers.menuShortcut());
+    m_menu_held.store(menuHeld, std::memory_order_release);
 
     m_chord.update(m_screenshot_chord.load(std::memory_order_acquire) ? pad->heldButtons() : 0);
     m_swallowed = m_chord.swallowing() ? play::ScreenshotChord::stick : 0;

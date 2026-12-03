@@ -27,7 +27,7 @@ void ControllerSettings::read(const toml::table& config)
 {
     setMenuShortcut(input::ParseMenuShortcut(config["input"]["menu_shortcut"].value_or(std::string_view{})));
     setMenuHoldMs(input::NormalizeMenuHoldMs(config["input"]["menu_hold_ms"].value_or(int64_t{3000})));
-    setSwitchSystemButtons(config["input"]["switch_system_buttons"].value_or(false));
+    const bool legacySystemButtons = config["input"]["switch_system_buttons"].value_or(false);
     setDualsenseFx(config["input"]["dualsense_fx"].value_or(false));
     const auto input = config["input"];
     if (auto val = input["haptic"].value<int64_t>())
@@ -67,6 +67,21 @@ void ControllerSettings::read(const toml::table& config)
 
     if (const auto* table = input["button_mapping"].as_table())
         readButtonMapping(*table);
+    if (legacySystemButtons)
+    {
+        mapping[remapKey(RemapTarget::Ps)] = {bits(SwitchButton::Home)};
+        mapping[remapKey(RemapTarget::Share)] = {bits(SwitchButton::Minus)};
+        mapping[remapKey(RemapTarget::Menu)] = {bits(SwitchButton::Capture)};
+    }
+    else if (menuShortcut() != akira::input::MenuShortcut::Default
+        && !input["button_mapping"]["menu"])
+    {
+        const std::vector<std::vector<uint64_t>> shortcuts{{}, {bits(SwitchButton::Minus)},
+            {bits(SwitchButton::Plus)}, {bits(SwitchButton::StickL), bits(SwitchButton::StickR)},
+            {bits(SwitchButton::L), bits(SwitchButton::R)}, {bits(SwitchButton::ZL), bits(SwitchButton::ZR)},
+            {bits(SwitchButton::Plus), bits(SwitchButton::Minus)}};
+        mapping[remapKey(RemapTarget::Menu)] = shortcuts[static_cast<size_t>(menuShortcut())];
+    }
 }
 
 void ControllerSettings::readRumble(const toml::table& rumble)
@@ -182,10 +197,7 @@ void ControllerSettings::readButtonMapping(const toml::table& table)
 void ControllerSettings::write(toml::table& config) const
 {
     toml::table input;
-    if (menuShortcut() != akira::input::MenuShortcut::Default)
-        input.insert("menu_shortcut", std::string(akira::input::MenuShortcutName(menuShortcut())));
     if (menuHoldMs() != 3000) input.insert("menu_hold_ms", menuHoldMs());
-    if (switchSystemButtons()) input.insert("switch_system_buttons", true);
     if (dualsenseFx()) input.insert("dualsense_fx", true);
     input.insert("haptic", std::to_underlying(haptic));
     input.insert("gyro_source", std::to_underlying(gyro));
@@ -302,9 +314,19 @@ ButtonMapping ControllerSettings::defaultButtonMapping()
     defaults[remapKey(RemapTarget::L3)] = {bits(SwitchButton::StickL)};
     defaults[remapKey(RemapTarget::R3)] = {bits(SwitchButton::StickR)};
     defaults[remapKey(RemapTarget::Options)] = {bits(SwitchButton::Plus)};
+#if AKIRA_PLATFORM_OUNCE
     defaults[remapKey(RemapTarget::Share)] = {};
+    defaults[remapKey(RemapTarget::Menu)] = {bits(SwitchButton::Minus)};
+#else
+    defaults[remapKey(RemapTarget::Share)] = {bits(SwitchButton::Minus)};
+    defaults[remapKey(RemapTarget::Menu)] = {bits(SwitchButton::Capture)};
+#endif
     defaults[remapKey(RemapTarget::Touchpad)] = {};
+#if AKIRA_PLATFORM_OUNCE
     defaults[remapKey(RemapTarget::Ps)] = {bits(SwitchButton::Minus)};
+#else
+    defaults[remapKey(RemapTarget::Ps)] = {bits(SwitchButton::Home)};
+#endif
     defaults[SWIPE_TOUCHPAD_UP] = {};
     defaults[SWIPE_TOUCHPAD_DOWN] = {};
     defaults[SWIPE_TOUCHPAD_LEFT] = {};
@@ -329,6 +351,8 @@ RumbleSource ControllerSettings::sourceFromLegacyPreset(HapticPreset preset)
 std::string ControllerSettings::hidButtonName(uint64_t button)
 {
     switch (static_cast<SwitchButton>(button)) {
+        case SwitchButton::Home: return "HOME";
+        case SwitchButton::Capture: return "Capture";
         case SwitchButton::A: return "A";
         case SwitchButton::B: return "B";
         case SwitchButton::X: return "X";
@@ -363,7 +387,9 @@ std::string ControllerSettings::hidButtonName(uint64_t button)
 
 uint64_t ControllerSettings::hidButtonOf(const std::string& name)
 {
-    static constexpr std::array<std::pair<std::string_view, SwitchButton>, 28> names{{
+    static constexpr std::array<std::pair<std::string_view, SwitchButton>, 30> names{{
+        {"HOME", SwitchButton::Home},
+        {"Capture", SwitchButton::Capture},
         {"A", SwitchButton::A},
         {"B", SwitchButton::B},
         {"X", SwitchButton::X},
@@ -414,6 +440,7 @@ std::string ControllerSettings::chiakiButtonKey(uint32_t button)
         case remapKey(RemapTarget::Share): return "share";
         case remapKey(RemapTarget::Touchpad): return "touchpad";
         case remapKey(RemapTarget::Ps): return "ps";
+        case remapKey(RemapTarget::Menu): return "menu";
         case SWIPE_TOUCHPAD_UP: return "swipe_up";
         case SWIPE_TOUCHPAD_DOWN: return "swipe_down";
         case SWIPE_TOUCHPAD_LEFT: return "swipe_left";
@@ -424,7 +451,7 @@ std::string ControllerSettings::chiakiButtonKey(uint32_t button)
 
 uint32_t ControllerSettings::chiakiButtonOf(const std::string& key)
 {
-    static constexpr std::array<std::pair<std::string_view, uint32_t>, 18> keys{{
+    static constexpr std::array<std::pair<std::string_view, uint32_t>, 19> keys{{
         {"cross", remapKey(RemapTarget::Cross)},
         {"circle", remapKey(RemapTarget::Moon)},
         {"square", remapKey(RemapTarget::Box)},
@@ -439,6 +466,7 @@ uint32_t ControllerSettings::chiakiButtonOf(const std::string& key)
         {"share", remapKey(RemapTarget::Share)},
         {"touchpad", remapKey(RemapTarget::Touchpad)},
         {"ps", remapKey(RemapTarget::Ps)},
+        {"menu", remapKey(RemapTarget::Menu)},
         {"swipe_up", SWIPE_TOUCHPAD_UP},
         {"swipe_down", SWIPE_TOUCHPAD_DOWN},
         {"swipe_left", SWIPE_TOUCHPAD_LEFT},
@@ -448,4 +476,12 @@ uint32_t ControllerSettings::chiakiButtonOf(const std::string& key)
     return found == keys.end() ? 0 : found->second;
 }
 
+}
+
+
+bool akira::play::ControllerSettings::usesSystemButton(uint64_t source) const
+{
+    return std::ranges::any_of(mapping, [source](const auto& entry) {
+        return std::ranges::any_of(entry.second, [source](uint64_t button) { return (button & source) != 0; });
+    });
 }

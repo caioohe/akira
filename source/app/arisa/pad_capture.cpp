@@ -19,6 +19,9 @@ void PadCapture::begin()
 {
     if (capture)
         return;
+#if !AKIRA_PLATFORM_OUNCE
+    systemButtons.activate();
+#endif
     capture.emplace(stage.captureButtons());
 }
 
@@ -30,11 +33,18 @@ auto PadCapture::held() -> std::uint64_t
     for (std::size_t index = 0; index < provider::max_pads; ++index)
         if (const provider::PadState pad = capture->pad(index); pad.connected)
             mask |= bitsOf(pad);
+#if !AKIRA_PLATFORM_OUNCE
+    if (systemButtons.homeHeld()) mask |= play::bits(play::SwitchButton::Home);
+    if (systemButtons.takeMenuRequest()) mask |= play::bits(play::SwitchButton::Capture);
+#endif
     return mask;
 }
 
 void PadCapture::end()
 {
+#if !AKIRA_PLATFORM_OUNCE
+    systemButtons.deactivate();
+#endif
     capture.reset();
 }
 

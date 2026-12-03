@@ -5,6 +5,8 @@
 namespace akira::play {
 
 enum class SwitchButton : uint64_t {
+    Home = 1ull << 60,
+    Capture = 1ull << 61,
     A = 1ull << 0,
     B = 1ull << 1,
     X = 1ull << 2,

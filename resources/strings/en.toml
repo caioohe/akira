@@ -1349,3 +1349,5 @@
 "akira/update/updating_to" = "Updating to {0}"
 "akira/update/verify_failed" = "Downloaded update failed verification"
 "akira/update/verifying" = "Verifying…"
+
+"akira/remap/menu" = "Akira menu"

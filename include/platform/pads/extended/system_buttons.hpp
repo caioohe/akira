@@ -12,7 +12,7 @@ public:
     SystemButtons(const SystemButtons&) = delete;
     SystemButtons& operator=(const SystemButtons&) = delete;
 
-    bool activate();
+    bool activate(bool home = true, bool capture = true);
     void deactivate();
     bool active() const { return blocked; }
     bool homeHeld();
@@ -23,6 +23,8 @@ private:
     AppletHookCookie hook{};
     bool hidReady = false;
     bool blocked = false;
+    bool homeOwned = false;
+    bool captureOwned = false;
     bool homeArmed = false;
     std::atomic<bool> menuRequested{false};
 };

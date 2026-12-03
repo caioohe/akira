@@ -1361,3 +1361,5 @@
 "akira/update/updating_to" = "正在更新至 {0}"
 "akira/update/verify_failed" = "下载的更新未通过校验"
 "akira/update/verifying" = "正在校验…"
+
+"akira/remap/menu" = "Akira 菜单"

@@ -61,3 +61,16 @@ Ao retomar, um HOME que já esteja pressionado precisa ser solto antes de enviar
 O recurso exige modo de aplicativo completo. Se o acesso aos botões do sistema falhar, os atalhos anteriores continuam disponíveis.
 Testes do ciclo de ativação e restauração podem ser executados com scripts/test-system-buttons.sh.
 O comportamento físico exige validação no Switch.
+
+
+## Botões de sistema no editor original
+
+Na transmissão, abra Button Mapping e configure os alvos PS, Share e Akira menu.
+No Switch 1, os padrões são HOME → PS, Minus → Share e Capture → menu.
+A Captura abre e fecha o menu sem screenshot. No menu, HOME volta ao sistema.
+Ao encerrar a sessão, todos os botões de sistema são liberados.
+HOME requer execução em modo completo (Application); modo applet não é suficiente.
+O editor também permite gravar HOME/Capture. A antiga opção separada migra para
+o mapa de botões e não sobrescreve novas edições. Configurações personalizadas
+anteriores são preservadas; confira o alvo PS ou restaure os padrões se necessário.
+A leitura e o envio físicos ainda precisam ser validados no Switch.

@@ -18,6 +18,7 @@ ButtonBoard::ButtonBoard(ControllerSettings& settings)
 auto ButtonBoard::targets() -> const std::vector<Target>&
 {
     static const std::vector<Target> all{
+        { remapKey(RemapTarget::Menu), "akira/remap/menu", "img/ps5/options.png", Side::Leading },
         { remapKey(RemapTarget::L2), "akira/remap/l2", "img/ps5/l2.png", Side::Leading },
         { remapKey(RemapTarget::L1), "akira/remap/l1", "img/ps5/l1.png", Side::Leading },
         { remapKey(RemapTarget::Share), "akira/remap/share", "img/ps5/share.png", Side::Leading },
@@ -44,6 +45,8 @@ auto ButtonBoard::label(std::uint64_t button) -> std::string_view
 {
     switch (static_cast<SwitchButton>(button))
     {
+        case SwitchButton::Home: return "HOME";
+        case SwitchButton::Capture: return "Capture";
         case SwitchButton::A: return "A";
         case SwitchButton::B: return "B";
         case SwitchButton::X: return "X";

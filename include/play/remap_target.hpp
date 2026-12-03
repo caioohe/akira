@@ -7,6 +7,7 @@
 namespace akira::play {
 
 enum class RemapTarget : std::uint32_t {
+    Menu = 1u << 28,
     Cross = static_cast<std::uint32_t>(libchiaking::controllers::ControllerButton::cross),
     Moon = static_cast<std::uint32_t>(libchiaking::controllers::ControllerButton::moon),
     Box = static_cast<std::uint32_t>(libchiaking::controllers::ControllerButton::box),

@@ -57,6 +57,9 @@ void DualsenseFxPath::sendEffectIntensity(uint8_t, uint8_t trigger) {
     if(off!=triggersOff) { triggersOff=off; effectsPending=true; }
 }
 void DualsenseFxPath::setFeedbackPaused(bool paused) {
+    if (paused && homeBlocked) { appletEndBlockingHomeButton(); homeBlocked=false; }
+    else if (!paused && !homeBlocked && !m_controllers.switchSystemButtons())
+        homeBlocked=R_SUCCEEDED(appletBeginBlockingHomeButton(0));
     feedbackPaused=paused;
     if(paused) { client.close(); valid=false; attempted=false; }
     else { effectsPending=true; nextEffectsMs=0; }

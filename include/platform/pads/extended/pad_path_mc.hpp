@@ -68,6 +68,7 @@ public:
 
     const uint8_t* address() const override { return m_have_address ? m_address : nullptr; }
 
+    void setFeedbackPaused(bool paused) override;
     bool menuHeld(input::MenuShortcut shortcut = input::MenuShortcut::Default) const override;
 
     ~McPsNativePath() override;

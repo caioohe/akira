@@ -9,6 +9,9 @@
 #include <arisa/runtime/button_capture.hpp>
 
 #include "app/arisa/stream_stage.hpp"
+#if !AKIRA_PLATFORM_OUNCE
+#include "platform/pads/extended/system_buttons.hpp"
+#endif
 #include "play/button_capture.hpp"
 
 namespace akira::app::arisa {
@@ -31,6 +34,9 @@ private:
     static auto bitsOf(::arisa::provider::Buttons buttons) -> std::uint64_t;
     static auto bitsOf(::arisa::provider::Stick stick, Side side) -> std::uint64_t;
 
+#if !AKIRA_PLATFORM_OUNCE
+    platform::extended::SystemButtons systemButtons;
+#endif
     StreamStage& stage;
     std::optional<::arisa::runtime::ButtonCapture> capture;
 };

@@ -216,6 +216,17 @@ void McPsNativePath::sendLightbar(uint8_t red, uint8_t green, uint8_t blue)
     m_extended.setGameLightbar(red, green, blue);
 }
 
+void McPsNativePath::setFeedbackPaused(bool paused)
+{
+    if (paused && m_home_blocked)
+    {
+        appletEndBlockingHomeButton();
+        m_home_blocked = false;
+    }
+    else if (!paused && !m_home_blocked && !m_controllers.switchSystemButtons())
+        m_home_blocked = R_SUCCEEDED(appletBeginBlockingHomeButton(0));
+}
+
 bool McPsNativePath::menuHeld(input::MenuShortcut shortcut) const
 {
     if (!m_report_valid) return McGenericPath::menuHeld(shortcut);

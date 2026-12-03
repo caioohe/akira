@@ -470,6 +470,12 @@ void StreamDriver::tick()
 
     if (!dock && !prompt && !passcode && !picker)
         followMenu();
+    if (dock && !prompt && !passcode && !picker) {
+        if (auto* input = services.session.get().getInputManager()) {
+            input->setSystemButtonsMenu(!mapping.view().get().capturing.has_value());
+            if (!mapping.view().get().capturing && input->takeSystemMenuRequest()) resume();
+        }
+    }
     sampleDiagnostics();
     followHud();
     if (couch.table && couch.table->degradedOnce())
@@ -542,7 +548,7 @@ void StreamDriver::openDock(std::optional<play::StreamControls::Control> opening
     connection->setInputSuppressed(true);
     session.setVideoPaused(true);
     if (auto* input = session.getInputManager())
-        input->setSystemButtonsActive(false);
+        input->setSystemButtonsMenu(true);
     session.CleanUpHaptic();
     if (!padsOwned)
         padsOwned.emplace(stage.blockInput());
