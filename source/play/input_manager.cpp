@@ -300,7 +300,8 @@ void InputManager::update(libchiaking::controllers::ControllerInput& input, std:
 
     pad->poll();
     flushRumble(*pad);
-    m_menu_held.store(!m_system_layout && pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
+    const bool controllerMenu = !m_system_layout || !pad->switchNative();
+    m_menu_held.store(controllerMenu && pad->menuHeld(m_controllers.menuShortcut()), std::memory_order_release);
 
     m_chord.update(m_screenshot_chord.load(std::memory_order_acquire) ? pad->heldButtons() : 0);
     m_swallowed = m_chord.swallowing() ? play::ScreenshotChord::stick : 0;
