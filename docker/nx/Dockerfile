@@ -1,6 +1,11 @@
 ARG BASE=ghcr.io/chiaki-ng/devkita64@sha256:d78317fc386a2a5d56ad202aee38f3897e8ff727ea882d593045ca8ff8e01a17
 FROM ${BASE}
 
+# The fork builds its isolated UAM shader compiler from source.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bison flex python3 \
+    && rm -rf /var/lib/apt/lists/*
+
 ARG NX_DEPS_RELEASE=nx-deps-281126
 ARG NX_DEPS_SHA256=20efb5167e769202724beddc87902c53812c93b2d00e32ef85d7ec5e73bab259
 ARG NX_TOOLS_SHA256_X86_64=88fba36922a35d7a2be1d18001a7fbae297edb14de14df0ad3ff16b80a32dc09
