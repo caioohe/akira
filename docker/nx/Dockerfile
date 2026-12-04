@@ -3,7 +3,10 @@ FROM ${BASE}
 
 # The fork builds its isolated UAM shader compiler from source.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends bison flex python3 \
+    && apt-get install -y --no-install-recommends bison flex python3 python3-mako \
+    && bison --version >/dev/null \
+    && flex --version >/dev/null \
+    && python3 -c "import mako.template" \
     && rm -rf /var/lib/apt/lists/*
 
 ARG NX_DEPS_RELEASE=nx-deps-281126
