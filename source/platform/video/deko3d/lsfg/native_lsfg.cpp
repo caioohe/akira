@@ -4,6 +4,7 @@
  * PalindromicBreadLoaf (palindromicbreadloaf@tuta.com).
  */
 #include "native_lsfg.h"
+#include "prepared_bindings.hpp"
 #include <deko3d.hpp>
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
@@ -47,6 +48,7 @@ struct NativeLsfg::State {
   backend::Schedule schedule;
   backend::Plan plan;
   backend::DescriptorLayout descriptors;
+  akira::lsfg_runtime::PreparedBindings prepared_bindings;
   dk::UniqueMemBlock code_memory, image_memory, descriptor_memory, uniform_memory;
   std::vector<DkShader> shaders;
   std::vector<dk::Image> images;
@@ -181,14 +183,15 @@ struct NativeLsfg::State {
       std::memcpy(static_cast<uint8_t *>(uniform_memory.getCpuAddr()) + i * backend::uniform_buffer_stride,
           &constants, sizeof(constants));
     }
+    if (!status(prepared_bindings.prepare(cache, plan, descriptors, schedule.cycle),
+                "binding preparation failed", error)) return false;
     hazards.assign(images.size(), 0);
     std::printf("LSFG Deko3D: %ux%u, %u passes, %u images, %u MiB image pool\n",
         width, height, unsigned(shaders.size()), unsigned(images.size()), arena.block_size() / (1024 * 1024));
     return true;
   }
-  bool dispatch(DkCmdBuf cmd, unsigned index, std::string &error) {
-    backend::DispatchBinding b;
-    if (!status(backend::bind(cache, plan, descriptors, index, phase, b), "dispatch binding failed", error)) return false;
+  void dispatch(DkCmdBuf cmd, unsigned index) {
+    const auto &b = prepared_bindings.at(phase, index);
     bool barrier = false; unsigned invalidate = 0;
     for (unsigned i = 0; i < b.texture_count; i++) if (hazards[b.textures[i].image] & 2) {
       barrier = true; invalidate |= DkInvalidateFlags_Image;
@@ -221,7 +224,6 @@ struct NativeLsfg::State {
       dkCmdBufBindUniformBuffers(cmd, DkStage_Compute, b.uniform_slot, &uniform, 1);
     }
     dkCmdBufDispatchCompute(cmd, b.groups_x, b.groups_y, 1);
-    return true;
   }
 };
 
@@ -259,6 +261,7 @@ const dk::Image *NativeLsfg::input() const {
 void NativeLsfg::reset() { state_->warmup = 0; }
 bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
     const dk::Image *&original, std::string &error) {
+  static_cast<void>(error);
   auto &s = *state_; generated = nullptr; original = input();
   /* The game is rendered straight into this phase's history image. Order its
    * color writes before sampling, including descriptor and uniform visibility. */
@@ -269,7 +272,7 @@ bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
       s.descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
   std::fill(s.hazards.begin(), s.hazards.end(), 0);
   for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++)
-    if (!s.dispatch(cmd, i, error)) return false;
+    s.dispatch(cmd, i);
   dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
   if (s.warmup < s.schedule.warmup_frames) s.warmup++;
   else generated = &s.images[s.generated_index];

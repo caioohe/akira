@@ -22,6 +22,7 @@ jobs:
           git submodule update --init library/tomlplusplus library/libchiaki-core
       - run: bash scripts/test-system-buttons.sh
       - run: bash scripts/test-diagnostic-export.sh
+      - run: bash scripts/test-lsfg-bindings.sh
   build:
     needs: tests
     runs-on: ubuntu-latest
