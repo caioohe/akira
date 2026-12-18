@@ -682,7 +682,19 @@ void Deko3dRenderer::configureLsfg(int fps, int width, int height)
     lsfgQueue = dk::QueueMaker{m_device}
         .setFlags(DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull)
         .setCommandMemorySize(0x100000).setPerWarpScratchMemorySize(0x10000).create();
-    if (lsfgQueue) lsfg = std::move(engine);
+    if (lsfgQueue)
+    {
+        if (m_stream.lsfgHudProtection())
+        {
+            m_hud_shader = loadShader(m_shaders->load(StaticShader::LsfgHudFragment));
+            if (!m_hud_shader || !engine->initializeHudProtection())
+            {
+                log::warning("LSFG HUD protection unavailable; using normal LSFG");
+                m_hud_shader.reset();
+            }
+        }
+        lsfg = std::move(engine);
+    }
 }
 #endif
 
@@ -858,7 +870,25 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
         {
             originalPending = generated != nullptr;
             pendingImage = generated ? original : nullptr;
-            blit(generated ? *generated : *original);
+            // Only interpolated frames need repair. The real-frame followup
+            // remains the original blit, and the local overlay is drawn later.
+            if (generated && m_hud_shader && lsfg->bindHudTextures(commands, original))
+            {
+                commands.bindRasterizerState(dk::RasterizerState{}.setCullMode(DkFace_None));
+                commands.bindDepthStencilState(dk::DepthStencilState{}
+                    .setDepthTestEnable(false).setDepthWriteEnable(false).setStencilTestEnable(false));
+                commands.bindColorState(dk::ColorState{});
+                commands.bindColorWriteState(dk::ColorWriteState{});
+                commands.bindShaders(DkStageFlag_GraphicsMask, {m_vertex_shader->get(), m_hud_shader->get()});
+                commands.bindVtxBuffer(0, m_vertex_buffer.gpuAddress(), m_vertex_buffer.size());
+                commands.bindVtxAttribState(VertexAttribState);
+                commands.bindVtxBufferState(VertexBufferState);
+                commands.draw(DkPrimitive_Quads, QuadVertexData.size(), 1, 0, 0);
+                commands.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+                frame.restoreTarget();
+            }
+            else
+                blit(generated ? *generated : *original);
             recordPresentedFrame();
             return;
         }
@@ -1019,6 +1049,7 @@ void Deko3dRenderer::cleanup()
     lsfgFailed = false;
     resetHistory.store(true);
     lastSample = {};
+    m_hud_shader.reset();
     lsfg.reset();
     lsfgQueue = nullptr;
 #endif

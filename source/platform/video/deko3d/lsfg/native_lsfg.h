@@ -16,6 +16,9 @@ public:
   const dk::Image *input() const;
   bool record(DkCmdBuf cmd, const dk::Image *&generated,
               const dk::Image *&original, std::string &error);
+  // Optional, immutable descriptors; never changes the compute graph.
+  bool initializeHudProtection();
+  bool bindHudTextures(DkCmdBuf cmd, const dk::Image *original) const;
   void reset();
 private:
   struct State;

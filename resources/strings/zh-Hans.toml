@@ -1365,4 +1365,5 @@
 "akira/settings/lsfg_enable" = "帧生成 · 720p30 → 60"
 "akira/settings/lsfg_performance" = "性能模式"
 "akira/settings/lsfg_flow" = "运动估计分辨率"
+"akira/settings/lsfg_hud_protection" = "HUD 保护（实验性）"
 "akira/settings/lsfg_note" = "需要 720p / 30 FPS 串流。重新连接后应用更改。"

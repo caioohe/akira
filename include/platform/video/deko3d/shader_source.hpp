@@ -15,6 +15,7 @@ enum class StaticShader
     OverlayVertex,
     OverlayFragment,
     BorderFragment,
+    LsfgHudFragment,
 };
 
 struct VideoFragmentVariant

@@ -85,6 +85,8 @@ public:
     void setLsfgEnabled(bool v) { lsfg = v; }
     bool lsfgPerformance() const { return performance; }
     void setLsfgPerformance(bool v) { performance = v; }
+    bool lsfgHudProtection() const { return hudProtection; }
+    void setLsfgHudProtection(bool v) { hudProtection = v; }
     int flowDivisor() const { return flow; }
     void setFlowDivisor(int v) { flow = v == 2 ? 2 : 4; }
     bool ditheringEnabled() const { return dithering; }
@@ -111,7 +113,7 @@ public:
     void setRequestIdrOnFecFailure(bool enabled) { idrOnFecFailure = enabled; }
 
 private:
-    bool lsfg = false, performance = true;
+    bool lsfg = false, performance = true, hudProtection = false;
     int flow = 4;
     struct Video {
         VideoResolution resolution;

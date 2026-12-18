@@ -50,6 +50,7 @@ struct NativeLsfg::State {
   backend::DescriptorLayout descriptors;
   akira::lsfg_runtime::PreparedBindings prepared_bindings;
   dk::UniqueMemBlock code_memory, image_memory, descriptor_memory, uniform_memory;
+  dk::UniqueMemBlock hud_descriptors;
   std::vector<DkShader> shaders;
   std::vector<dk::Image> images;
   unsigned phase{}, warmup{}, generated_index{UINT32_MAX};
@@ -246,6 +247,43 @@ bool NativeLsfg::initializeGpu(DkDevice device, unsigned width, unsigned height,
 
 const dk::Image *NativeLsfg::input() const {
   return &state_->images[state_->phase % graph::history_image_count];
+}
+// Bind separate sampled descriptors even if the LSFG graph never samples its
+// generated image itself. Reuse the two real history images; allocate no frame.
+bool NativeLsfg::initializeHudProtection() {
+  auto &s = *state_;
+  static_assert(graph::history_image_count == 2);
+  if (s.images.size() <= s.generated_index || s.generated_index < graph::history_image_count)
+    return false;
+  constexpr unsigned count = 3;
+  s.hud_descriptors = s.allocate(count * sizeof(DkImageDescriptor) + sizeof(DkSamplerDescriptor), kCpuGpu);
+  if (!s.hud_descriptors) return false;
+  auto *table = static_cast<DkImageDescriptor *>(s.hud_descriptors.getCpuAddr());
+  const unsigned indices[] = {0, 1, s.generated_index};
+  for (unsigned i = 0; i < count; ++i) {
+    DkImageView view; dkImageViewDefaults(&view, &s.images[indices[i]]);
+    dkImageDescriptorInitialize(&table[i], &view, false, false);
+  }
+  auto *sampler_desc = reinterpret_cast<DkSamplerDescriptor *>(table + count);
+  DkSampler sampler; dkSamplerDefaults(&sampler);
+  sampler.minFilter = sampler.magFilter = DkFilter_Linear;
+  for (auto &wrap : sampler.wrapMode) wrap = DkWrapMode_ClampToEdge;
+  dkSamplerDescriptorInitialize(sampler_desc, &sampler);
+  return true;
+}
+bool NativeLsfg::bindHudTextures(DkCmdBuf cmd, const dk::Image *original) const {
+  const auto &s = *state_;
+  if (!s.hud_descriptors) return false;
+  const unsigned current = original == &s.images[0] ? 0 : original == &s.images[1] ? 1 : 2;
+  if (current >= 2) return false;
+  constexpr unsigned count = 3;
+  dkCmdBufBindImageDescriptorSet(cmd, s.hud_descriptors.getGpuAddr(), count);
+  dkCmdBufBindSamplerDescriptorSet(cmd, s.hud_descriptors.getGpuAddr() + count * sizeof(DkImageDescriptor), 1);
+  dkCmdBufBarrier(cmd, DkBarrier_None, DkInvalidateFlags_Descriptors);
+  const DkResHandle textures[] = {dkMakeTextureHandle(current, 0), dkMakeTextureHandle(1 - current, 0),
+                                  dkMakeTextureHandle(2, 0)};
+  dkCmdBufBindTextures(cmd, DkStage_Fragment, 0, textures, count);
+  return true;
 }
 void NativeLsfg::reset() { state_->warmup = 0; }
 bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,

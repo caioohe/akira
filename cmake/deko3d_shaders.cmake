@@ -25,3 +25,16 @@ execute_process(COMMAND ${NX_UAM_EXE} -s vert --min-stall=6 -o "${SHADER_OUT_DIR
 execute_process(COMMAND ${NX_UAM_EXE} -s frag --min-stall=6 -o "${SHADER_OUT_DIR}/text_fsh.dksh" "${SHADER_DIR}/text_fsh.glsl" TIMEOUT 5)
 message(STATUS "Compiled text shaders to ${SHADER_OUT_DIR}")
 message(STATUS "Video shaders will be compiled at runtime via uam library")
+
+# Validate the optional runtime fragment shader against the same compiler used
+# by the Switch build, without packing another copy of the generated DKSH.
+if (AKIRA_LSFG)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SHADER_DIR}/lsfg_hud_fsh.glsl")
+    execute_process(
+        COMMAND ${NX_UAM_EXE} -s frag --min-stall=6 -o "${CMAKE_BINARY_DIR}/lsfg_hud_check.dksh" "${SHADER_DIR}/lsfg_hud_fsh.glsl"
+        RESULT_VARIABLE hud_shader_status
+        TIMEOUT 30)
+    if (NOT hud_shader_status STREQUAL "0")
+        message(FATAL_ERROR "LSFG HUD shader validation failed: ${hud_shader_status}")
+    endif()
+endif()

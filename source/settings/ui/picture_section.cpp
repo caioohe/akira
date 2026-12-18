@@ -94,6 +94,8 @@ auto PictureSection::body(composition::Context& context) const -> composition::E
             [&settings] { return settings.lsfgPerformance(); }, [&settings](bool v) { settings.setLsfgPerformance(v); }));
         generation.push_back(rows.picker<int>(rows.text("akira/settings/lsfg_flow"), "", {{2,"1/2"}, {4,"1/4"}},
             [&settings] { return settings.flowDivisor(); }, [&settings](int v) { settings.setFlowDivisor(v); }));
+        generation.push_back(rows.toggle(rows.text("akira/settings/lsfg_hud_protection"), "",
+            [&settings] { return settings.lsfgHudProtection(); }, [&settings](bool v) { settings.setLsfgHudProtection(v); }));
     }
     generation.push_back(rows.note(rows.text("akira/settings/lsfg_note"), false));
     sections.push_back(rows.section("Lossless Scaling", std::move(generation)));

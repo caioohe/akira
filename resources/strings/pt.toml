@@ -1359,5 +1359,6 @@
 "akira/settings/lsfg_enable" = "Geração de quadros · 720p30 → 60"
 "akira/settings/lsfg_performance" = "Modo desempenho"
 "akira/settings/lsfg_flow" = "Resolução da estimativa de movimento"
+"akira/settings/lsfg_hud_protection" = "Proteção de HUD (experimental)"
 "akira/settings/lsfg_note" = "Requer uma transmissão de 720p / 30 FPS. As alterações são aplicadas ao reconectar."
 "akira/remap/menu" = "Menu do Akira"
