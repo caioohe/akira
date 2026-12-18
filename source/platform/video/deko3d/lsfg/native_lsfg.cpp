@@ -271,8 +271,8 @@ bool NativeLsfg::initializeHudProtection() {
   dkSamplerDescriptorInitialize(sampler_desc, &sampler);
   return true;
 }
-bool NativeLsfg::bindHudTextures(DkCmdBuf cmd, const dk::Image *original) const {
-  const auto &s = *state_;
+bool NativeLsfg::bindHudTextures(DkCmdBuf cmd, const dk::Image *original) {
+  auto &s = *state_;
   if (!s.hud_descriptors) return false;
   const unsigned current = original == &s.images[0] ? 0 : original == &s.images[1] ? 1 : 2;
   if (current >= 2) return false;

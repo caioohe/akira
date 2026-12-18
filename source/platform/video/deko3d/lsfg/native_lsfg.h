@@ -18,7 +18,7 @@ public:
               const dk::Image *&original, std::string &error);
   // Optional, immutable descriptors; never changes the compute graph.
   bool initializeHudProtection();
-  bool bindHudTextures(DkCmdBuf cmd, const dk::Image *original) const;
+  bool bindHudTextures(DkCmdBuf cmd, const dk::Image *original);
   void reset();
 private:
   struct State;
