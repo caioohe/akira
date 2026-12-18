@@ -25,3 +25,22 @@ O teste não executa shaders nem substitui uma comparação de imagens no Switch
 Ganho de CPU/FPS/latência e equivalência de pixels na GPU permanecem sem medição.
 A alteração não tenta corrigir ghosting. Para reverter, reverta somente o commit
 que adiciona a tabela preparada.
+
+
+## Refinamento 1.0.9 — dependências e cadência
+
+Os metadados de barreiras de primitivas, invalidação de imagem e contagem de slots
+são simulados uma vez por fase, após a validação dos bindings. O recorder executa
+a mesma ordem de operações, sem reanalisar hazards em cada frame. A barreira completa
+antes/depois do grafo e o sincronismo display→compute→display permanecem intactos.
+O teste compara cada registro com o algoritmo anterior em 3 ciclos, nos 4 presets:
+600 registros por preset (100 dispatches × 6 fases).
+
+A cadência descarta o followup obsoleto em transições de pausa e quando um frame
+mais novo substitui o anterior, inclusive se o slot estiver ocupado. O teste host
+cobre a pausa/retomada rápida e o novo decode ocupado. O renderer limpa o ponteiro
+de histórico e os flags ao liberar o engine.
+
+Testes com ASan/UBSan passaram; ausência de execução da DLL/GPU neste ambiente.
+Não confundir redução de análise CPU com ganho medido no Switch nem afirmar correção
+de ghosting. Continuam necessários testes físicos de reconexão, menu e 720p30.

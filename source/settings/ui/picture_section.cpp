@@ -86,16 +86,16 @@ auto PictureSection::body(composition::Context& context) const -> composition::E
 #ifdef AKIRA_LSFG
     auto& settings = model->parts().stream;
     std::vector<composition::Element> generation;
-    generation.push_back(rows.toggle("Frame generation · 720p30 → 60", "",
+    generation.push_back(rows.toggle(rows.text("akira/settings/lsfg_enable"), "",
         [&settings] { return settings.lsfgEnabled(); }, [&settings](bool v) { settings.setLsfgEnabled(v); }));
     if (settings.lsfgEnabled())
     {
-        generation.push_back(rows.toggle("Performance mode", "",
+        generation.push_back(rows.toggle(rows.text("akira/settings/lsfg_performance"), "",
             [&settings] { return settings.lsfgPerformance(); }, [&settings](bool v) { settings.setLsfgPerformance(v); }));
-        generation.push_back(rows.picker<int>("Motion estimation resolution", "", {{2,"1/2"}, {4,"1/4"}},
+        generation.push_back(rows.picker<int>(rows.text("akira/settings/lsfg_flow"), "", {{2,"1/2"}, {4,"1/4"}},
             [&settings] { return settings.flowDivisor(); }, [&settings](int v) { settings.setFlowDivisor(v); }));
     }
-    generation.push_back(rows.note("Requires a 720p / 30 FPS stream. Changes apply on reconnect.", false));
+    generation.push_back(rows.note(rows.text("akira/settings/lsfg_note"), false));
     sections.push_back(rows.section("Lossless Scaling", std::move(generation)));
 #endif
     sections.push_back(adjustments(rows));

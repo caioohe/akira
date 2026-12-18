@@ -27,11 +27,28 @@ int main(){
    p.entry.slot_count=p.slots.size();c.passes.push_back(p);plan.dispatches.push_back({i,160,90});
   }
   assert(succeeded(prepared.prepare(c,plan,layout,schedule.cycle)));
-  for(unsigned phase=0;phase<schedule.cycle*3;++phase)for(unsigned i=0;i<c.graph.dispatches.size();++i){
-   backend::DispatchBinding direct;assert(succeeded(backend::bind(c,plan,layout,i,phase,direct)));
-   same(direct,prepared.at(phase%schedule.cycle,i));
+  unsigned barriers=0, invalidations=0;
+  for(unsigned phase=0;phase<schedule.cycle*3;++phase){
+   std::vector<uint8_t> hazards(layout.images.size());
+   for(unsigned i=0;i<c.graph.dispatches.size();++i){
+    backend::DispatchBinding direct;assert(succeeded(backend::bind(c,plan,layout,i,phase,direct)));
+    same(direct,prepared.at(phase%schedule.cycle,i));
+    bool barrier=false, invalidate=false;
+    for(unsigned j=0;j<direct.texture_count;++j)
+      if(hazards[direct.textures[j].image]&2){barrier=true;invalidate=true;}
+    for(unsigned j=0;j<direct.storage_count;++j)
+      if(hazards[direct.storages[j].image])barrier=true;
+    if(barrier){++barriers;std::fill(hazards.begin(),hazards.end(),0);}
+    if(invalidate)++invalidations;
+    unsigned nt=0,ns=0;
+    for(unsigned j=0;j<direct.texture_count;++j){auto t=direct.textures[j]; nt=std::max(nt,unsigned(t.slot)+1);hazards[t.image]|=1;}
+    for(unsigned j=0;j<direct.storage_count;++j){auto t=direct.storages[j]; ns=std::max(ns,unsigned(t.slot)+1);hazards[t.image]|=2;}
+    const auto& m=prepared.metadata(phase%schedule.cycle,i);
+    assert(m.barrier==barrier&&m.invalidateImages==invalidate&&m.textureSlots==nt&&m.storageSlots==ns);
+   }
   }
-  std::cout<<(perf?"performance":"quality")<<" flow=1/"<<flow<<" equivalent records="<<prepared.size()<<'\n';
+  assert(barriers>0&&invalidations>0);
+  std::cout<<(perf?"performance":"quality")<<" flow=1/"<<flow<<" equivalent records="<<prepared.size()<<" barriers="<<barriers<<" invalidations="<<invalidations<<'\n';
   auto broken=c;broken.passes.back().entry.slot_count++;
   assert(!succeeded(prepared.prepare(broken,plan,layout,schedule.cycle)));assert(prepared.size()==0);
   assert(!succeeded(prepared.prepare(c,plan,layout,0)));assert(!succeeded(prepared.prepare(c,plan,layout,65)));

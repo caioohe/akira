@@ -306,3 +306,31 @@ TEST(frame_generation_pause_cancels_followup)
     std::this_thread::sleep_for(40ms);
     CHECK_EQ(target.repaints.load(), 0);
 }
+
+TEST(frame_generation_quick_pause_resume_discards_stale_followup)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    target.overlay = false;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    // Both transitions are serialized against the repaint thread.
+    loop.serialized([&] { loop.paused(true); loop.paused(false); });
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 0);
+    loop.frameReady();
+    CHECK(waitFor([&] { return target.repaints.load() == 1; }));
+}
+
+TEST(frame_generation_busy_new_decode_cancels_old_followup)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    target.busy.store(true);
+    loop.frameReady();
+    target.busy.store(false);
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 0);
+}

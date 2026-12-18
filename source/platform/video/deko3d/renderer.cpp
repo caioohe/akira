@@ -1014,6 +1014,11 @@ void Deko3dRenderer::cleanup()
 
 #ifdef AKIRA_LSFG
     if (lsfgQueue) lsfgQueue.waitIdle();
+    pendingImage = nullptr;
+    originalPending = false;
+    lsfgFailed = false;
+    resetHistory.store(true);
+    lastSample = {};
     lsfg.reset();
     lsfgQueue = nullptr;
 #endif

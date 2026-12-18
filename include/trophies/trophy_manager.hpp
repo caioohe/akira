@@ -11,6 +11,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -24,8 +25,8 @@
 
 class HttpPool;
 
-namespace akira::app {
-class GameArt;
+namespace akira::art {
+class Library;
 }
 
 namespace akira::play {
@@ -39,7 +40,6 @@ public:
     template <typename T>
     using Callback = std::function<void(const T&)>;
     using ErrorCallback = std::function<void(accounts::Status, const std::string&)>;
-    using IconCallback = std::function<void(const std::string& url, const std::vector<uint8_t>&)>;
 
     using Summary = libchiaking::trophies::TrophySummary;
     using Title = libchiaking::trophies::TrophyTitle;
@@ -47,7 +47,7 @@ public:
     using Profile = libchiaking::users::Profile;
     using PlayedGame = libchiaking::catalog::PlayedGame;
 
-    TrophyManager(HttpPool& http, app::GameArt& art, app::UiDispatcher& dispatcher, play::ChiakiCore& core);
+    TrophyManager(HttpPool& http, akira::art::Library& art, app::UiDispatcher& dispatcher, play::ChiakiCore& core);
 
     TrophyManager(const TrophyManager&) = delete;
     TrophyManager& operator=(const TrophyManager&) = delete;
@@ -62,11 +62,9 @@ public:
     void resolvePlayedGames(const std::vector<Title>& titles, std::function<void()> onUpdated);
     std::optional<PlayedGame> playedGameFor(const libchiaking::trophies::NpCommunicationId& title) const;
 
-    void fetchIcon(const std::string& url, IconCallback onSuccess);
-    void discardIcon(const std::string& url);
-
     void onActiveProfileChanged();
     void flushCache();
+    void preferLanguage(std::string_view language);
 
     void startAutoRefresh();
 
@@ -119,7 +117,7 @@ private:
     void runStaleCheck();
 
     HttpPool& http;
-    app::GameArt& art;
+    akira::art::Library& art;
     app::UiDispatcher& dispatcher;
     play::ChiakiCore& core;
 
