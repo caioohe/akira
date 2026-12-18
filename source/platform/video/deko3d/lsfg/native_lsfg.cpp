@@ -52,7 +52,6 @@ struct NativeLsfg::State {
   dk::UniqueMemBlock code_memory, image_memory, descriptor_memory, uniform_memory;
   std::vector<DkShader> shaders;
   std::vector<dk::Image> images;
-  std::vector<uint8_t> hazards;
   unsigned phase{}, warmup{}, generated_index{UINT32_MAX};
 
   dk::UniqueMemBlock allocate(uint64_t size, unsigned flags) {
@@ -185,39 +184,29 @@ struct NativeLsfg::State {
     }
     if (!status(prepared_bindings.prepare(cache, plan, descriptors, schedule.cycle),
                 "binding preparation failed", error)) return false;
-    hazards.assign(images.size(), 0);
     std::printf("LSFG Deko3D: %ux%u, %u passes, %u images, %u MiB image pool\n",
         width, height, unsigned(shaders.size()), unsigned(images.size()), arena.block_size() / (1024 * 1024));
     return true;
   }
   void dispatch(DkCmdBuf cmd, unsigned index) {
     const auto &b = prepared_bindings.at(phase, index);
-    bool barrier = false; unsigned invalidate = 0;
-    for (unsigned i = 0; i < b.texture_count; i++) if (hazards[b.textures[i].image] & 2) {
-      barrier = true; invalidate |= DkInvalidateFlags_Image;
-    }
-    for (unsigned i = 0; i < b.storage_count; i++) if (hazards[b.storages[i].image]) barrier = true;
-    if (barrier) {
-      dkCmdBufBarrier(cmd, DkBarrier_Primitives, invalidate);
-      std::fill(hazards.begin(), hazards.end(), 0);
-    }
+    const auto &m = prepared_bindings.metadata(phase, index);
+    if (m.barrier)
+      dkCmdBufBarrier(cmd, DkBarrier_Primitives, m.invalidateImages ? DkInvalidateFlags_Image : 0);
     std::array<DkResHandle, backend::max_texture_slots> textures{};
     std::array<DkResHandle, backend::max_storage_slots> storages{};
-    unsigned nt = 0, ns = 0;
     for (unsigned i = 0; i < b.texture_count; i++) {
       const auto &t = b.textures[i];
       textures[t.slot] = dkMakeTextureHandle(t.descriptor, t.sampler);
-      nt = std::max(nt, t.slot + 1); hazards[t.image] |= 1;
     }
     for (unsigned i = 0; i < b.storage_count; i++) {
       const auto &t = b.storages[i];
       storages[t.slot] = dkMakeImageHandle(t.descriptor);
-      ns = std::max(ns, t.slot + 1); hazards[t.image] |= 2;
     }
     const DkShader *shader = &shaders[b.pass];
     dkCmdBufBindShaders(cmd, DkStageFlag_Compute, &shader, 1);
-    if (nt) dkCmdBufBindTextures(cmd, DkStage_Compute, 0, textures.data(), nt);
-    if (ns) dkCmdBufBindImages(cmd, DkStage_Compute, 0, storages.data(), ns);
+    if (m.textureSlots) dkCmdBufBindTextures(cmd, DkStage_Compute, 0, textures.data(), m.textureSlots);
+    if (m.storageSlots) dkCmdBufBindImages(cmd, DkStage_Compute, 0, storages.data(), m.storageSlots);
     if (b.uniform_slot != backend::no_slot) {
       const DkBufExtents uniform{uniform_memory.getGpuAddr() + b.uniform_buffer * backend::uniform_buffer_stride,
                                 backend::uniform_buffer_stride};
@@ -270,7 +259,6 @@ bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
   dkCmdBufBindImageDescriptorSet(cmd, s.descriptor_memory.getGpuAddr(), s.descriptors.image_descriptors);
   dkCmdBufBindSamplerDescriptorSet(cmd, s.descriptor_memory.getGpuAddr() +
       s.descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
-  std::fill(s.hazards.begin(), s.hazards.end(), 0);
   for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++)
     s.dispatch(cmd, i);
   dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);

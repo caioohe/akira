@@ -10,7 +10,6 @@
 
 #include "accounts/account_settings.hpp"
 #include "accounts/accounts.hpp"
-#include "cloud/models.hpp"
 #include "app/crash_report.hpp"
 #include "app/notifier.hpp"
 #include "app/services.hpp"
@@ -226,15 +225,15 @@ void ConsoleOperations::loadArt(const std::string& catalogName, const RecentPlay
         const auto* art = details->key_art ? &details->key_art->choice() : nullptr;
         if (const auto* layered = art ? std::get_if<libchiaking::catalog::LayeredArt>(art) : nullptr)
         {
-            banner.background = cloud::Game::sizedArt(layered->background.url(), backgroundWidth);
-            banner.hero = cloud::Game::sizedArt(layered->hero.url(), heroWidth);
-            banner.logo = cloud::Game::sizedArt(layered->logo.url(), logoWidth);
+            banner.background = layered->background.url();
+            banner.hero = layered->hero.url();
+            banner.logo = layered->logo.url();
         }
         else if (const auto* hub = art ? std::get_if<libchiaking::catalog::GameHubArt>(art) : nullptr)
         {
-            banner.background = cloud::Game::sizedArt(hub->cover.url(), backgroundWidth);
+            banner.background = hub->cover.url();
             if (hub->logo)
-                banner.logo = cloud::Game::sizedArt(hub->logo->url(), logoWidth);
+                banner.logo = hub->logo->url();
         }
         else
         {
@@ -516,6 +515,12 @@ void ConsoleOperations::pinEnded(const std::string& catalogName, Host::PairingOu
             break;
         case RegisterFlow::Notice::Canceled:
             notifier.notify(services.strings.text("akira/hosts/registration_canceled"));
+            break;
+        case RegisterFlow::Notice::WrongPin:
+            notifier.notify(services.strings.text("akira/hosts/registration_wrong_pin"));
+            break;
+        case RegisterFlow::Notice::UnknownAccount:
+            notifier.notify(services.strings.text("akira/hosts/registration_unknown_account"));
             break;
         case RegisterFlow::Notice::Failed:
             notifier.notify(services.strings.text("akira/hosts/registration_failed"));

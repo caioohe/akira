@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "play/controller_settings.hpp"
+#include "platform/pads/pad_art.hpp"
 #include "platform/pads/extended/ps_output.hpp"
 #include "play/input_manager.hpp"
 #include "play/stream_stats.hpp"
@@ -210,6 +211,37 @@ std::vector<platform::PadDescription> ExtendedPadProvider::describePads()
 std::vector<platform::PadDescription> ExtendedPadProvider::describePadsLocked()
 {
     return akira::platform::extended::DescribePads(m_extended, m_controllers.dualsenseFx());
+}
+
+// Read the actual Npad selected by the picker (including Handheld), rather
+// than guessing its position in Arisa's current capture array.
+bool ExtendedPadProvider::holdsPickCombo(HidNpadIdType npad) const
+{
+    if (npad != HidNpadIdType_Handheld && (npad < HidNpadIdType_No1 || npad > HidNpadIdType_No8))
+        return false;
+    PadState pad{};
+    padInitialize(&pad, npad);
+    padUpdate(&pad);
+    if (!padIsConnected(&pad))
+        return false;
+    const uint64_t held = padGetButtons(&pad);
+    const auto both = [held](uint64_t a, uint64_t b) { return (held & a) && (held & b); };
+    return both(HidNpadButton_L, HidNpadButton_R) || both(HidNpadButton_ZL, HidNpadButton_ZR)
+        || both(HidNpadButton_AnySL, HidNpadButton_AnySR);
+}
+
+std::vector<int> ExtendedPadProvider::batteryLevels(const platform::PadDescription& pad) const
+{
+    if (!pad.caps.battery)
+        return {};
+    if (platform::PadArt::twoBatteries(pad)) {
+        HidPowerInfo left{}, right{};
+        hidGetNpadPowerInfoSplit(pad.npad, &left, &right);
+        return { static_cast<int>(left.battery_level), static_cast<int>(right.battery_level) };
+    }
+    HidPowerInfo power{};
+    hidGetNpadPowerInfoSingle(pad.npad, &power);
+    return { static_cast<int>(power.battery_level) };
 }
 
 bool ExtendedPadProvider::backendAvailable() const

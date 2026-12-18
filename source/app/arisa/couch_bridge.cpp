@@ -87,22 +87,6 @@ auto CouchBridge::kindOf(const platform::PadDescription& pad) -> PadKind
     return PadKind::Generic;
 }
 
-auto CouchBridge::batteries(const platform::PadDescription& pad) -> std::vector<int>
-{
-    if (!pad.caps.battery)
-        return {};
-    if (platform::PadArt::twoBatteries(pad))
-    {
-        HidPowerInfo left{};
-        HidPowerInfo right{};
-        hidGetNpadPowerInfoSplit(pad.npad, &left, &right);
-        return { static_cast<int>(left.battery_level), static_cast<int>(right.battery_level) };
-    }
-    HidPowerInfo info{};
-    hidGetNpadPowerInfoSingle(pad.npad, &info);
-    return { static_cast<int>(info.battery_level) };
-}
-
 auto CouchBridge::describe(const platform::PadDescription& pad, const std::map<HidNpadIdType, std::uint8_t>& roster) const
     -> Pad
 {
@@ -116,7 +100,7 @@ auto CouchBridge::describe(const platform::PadDescription& pad, const std::map<H
         .touchpad = pad.caps.touchpad,
         .triggers = pad.caps.analog_triggers,
         .motion = pad.caps.gyro,
-        .batteries = batteries(pad),
+        .batteries = seats.batteryLevels(pad),
         .vendor = pad.vendor_id,
         .product = pad.product_id,
         .claimable = seats.isClaimableNpad(pad.npad),
@@ -161,26 +145,9 @@ void CouchBridge::unwatch()
     capture.reset();
 }
 
-auto CouchBridge::slotOf(play::PadId pad) -> std::optional<std::size_t>
-{
-    const HidNpadIdType npad = npadOf(pad);
-    if (npad == HidNpadIdType_Handheld)
-        return 0;
-    const auto slot = static_cast<std::size_t>(npad) - static_cast<std::size_t>(HidNpadIdType_No1);
-    if (slot >= ::arisa::provider::max_pads)
-        return std::nullopt;
-    return slot;
-}
-
 auto CouchBridge::picking(play::PadId pad) -> bool
 {
-    using ::arisa::provider::Button;
-    const std::optional<std::size_t> slot = slotOf(pad);
-    if (!capture || !slot || !capture->connected(*slot))
-        return false;
-    const ::arisa::provider::Buttons held = capture->pad(*slot).buttons;
-    return (held.contains(Button::l) && held.contains(Button::r)) || (held.contains(Button::zl) && held.contains(Button::zr))
-        || (held.contains(Button::sl) && held.contains(Button::sr));
+    return capture && seats.holdsPickCombo(npadOf(pad));
 }
 
 auto CouchBridge::degradedOnce() -> bool

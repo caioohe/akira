@@ -75,9 +75,7 @@ public:
 private:
     static auto npadOf(play::PadId pad) -> HidNpadIdType { return static_cast<HidNpadIdType>(pad); }
     static auto idOf(HidNpadIdType npad) -> play::PadId { return static_cast<play::PadId>(npad); }
-    static auto slotOf(play::PadId pad) -> std::optional<std::size_t>;
     static auto kindOf(const platform::PadDescription& pad) -> PadKind;
-    static auto batteries(const platform::PadDescription& pad) -> std::vector<int>;
     auto describe(const platform::PadDescription& pad, const std::map<HidNpadIdType, std::uint8_t>& roster) const -> Pad;
     auto connection() const -> std::shared_ptr<play::Connection>;
 

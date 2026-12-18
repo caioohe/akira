@@ -163,7 +163,7 @@ TEST(arisa_couch_leave_releases_the_pad_and_the_seat)
     CHECK(table.removed.front() == 1);
 }
 
-TEST(arisa_couch_picker_selects_on_a_fresh_shoulder_press)
+TEST(arisa_couch_picker_uses_the_pad_on_a_fresh_shoulder_press)
 {
     FakeCouchTable table = livingRoom();
     const tests::FakeStrings text = couchStrings();
@@ -181,10 +181,9 @@ TEST(arisa_couch_picker_selects_on_a_fresh_shoulder_press)
     CHECK(!couch.view().get().picker->selected.has_value());
     table.picked.clear();
     couch.tick(start);
+    CHECK(!picked.has_value());
     table.picked = { 1 };
     couch.tick(start);
-    CHECK(couch.view().get().picker->selected == std::optional<std::size_t>(1));
-    couch.acceptPad();
     CHECK(picked == std::optional<Couch::Pick>(Couch::Pick::Chosen));
     CHECK(chosen == std::optional<PadId>(static_cast<PadId>(1)));
     CHECK(!couch.view().get().picker.has_value());
@@ -308,7 +307,14 @@ TEST(arisa_account_model_creates_legacy_profiles)
     model.welcome(true);
     model.startLegacy();
     model.createLegacy("short", "");
-    CHECK(model.view().get().legacyRejected);
+    CHECK(model.view().get().legacyRefusal == AccountDesk::LegacyRefusal::InvalidAccount);
+    CHECK(model.view().get().flow == AccountModel::Flow::Legacy);
+    model.createLegacy("aGVsbG93b3Js", "");
+    CHECK(model.view().get().legacyRefusal == AccountDesk::LegacyRefusal::MissingName);
+    model.createLegacy(desk.heldAccount, "Den");
+    CHECK(model.view().get().legacyRefusal == AccountDesk::LegacyRefusal::AccountInUse);
+    model.createLegacy("aGVsbG93b3Js", "Couch guest");
+    CHECK(model.view().get().legacyRefusal == AccountDesk::LegacyRefusal::NameInUse);
     CHECK(model.view().get().flow == AccountModel::Flow::Legacy);
     model.createLegacy("aGVsbG93b3Js", "Couch");
     CHECK(model.view().get().flow == AccountModel::Flow::None);

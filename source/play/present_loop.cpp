@@ -32,7 +32,8 @@ void PresentLoop::frameReady()
 
 void PresentLoop::paused(bool paused)
 {
-    held.store(paused, std::memory_order_release);
+    if (held.exchange(paused, std::memory_order_acq_rel) != paused)
+        pauseEpoch.fetch_add(1, std::memory_order_acq_rel);
     nudges.fetch_add(1, std::memory_order_acq_rel);
     wake.notify_all();
 }
@@ -57,6 +58,11 @@ auto PresentLoop::totals() const -> PresentTiming::Totals
 void PresentLoop::present(PresentTiming::Kind kind, std::unique_lock<std::mutex>&)
 {
     const Clock::time_point ready = Clock::now();
+    const auto epoch = pauseEpoch.load(std::memory_order_acquire);
+    // A newer decoded frame supersedes the previous interpolation followup,
+    // even if the presentation slot is busy.
+    if (kind == PresentTiming::Kind::frame)
+        followup.reset();
     const std::uint32_t wanted = held.load(std::memory_order_acquire) ? pacing.pausedInterval : pacing.liveInterval;
     if (appliedInterval != wanted)
     {
@@ -75,8 +81,11 @@ void PresentLoop::present(PresentTiming::Kind kind, std::unique_lock<std::mutex>
     timing.presented(kind, PresentTiming::Stamps{ .ready = ready, .submitted = shown->submitted, .presented = shown->presented });
     lastPresent = shown->presented;
     followup.reset();
-    if (kind == PresentTiming::Kind::frame && target.needsFollowup())
+    if (kind == PresentTiming::Kind::frame && target.needsFollowup()
+        && !held.load(std::memory_order_acquire)
+        && epoch == pauseEpoch.load(std::memory_order_acquire))
     {
+        followupEpoch = epoch;
         followup = ready + std::chrono::microseconds(16667);
         nudges.fetch_add(1, std::memory_order_release);
         wake.notify_all();
@@ -90,6 +99,11 @@ void PresentLoop::repaint(std::stop_token stop)
     std::unique_lock lock(mutex);
     while (!stop.stop_requested())
     {
+        // A quick pause/resume must not show an original queued before the
+        // menu opened, even if the repaint thread never observed the pause.
+        if (followup && (held.load(std::memory_order_acquire)
+                        || followupEpoch != pauseEpoch.load(std::memory_order_acquire)))
+            followup.reset();
         if (held.load(std::memory_order_acquire) && lastPresent && followScenes(stop, lock))
             continue;
         const std::uint64_t seen = nudges.load(std::memory_order_acquire);

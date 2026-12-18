@@ -1,10 +1,12 @@
 # Akira com LSFG e DualSenseFX
 
-Base upstream 1.0.6, commit 00687fb12c39857446b849bf897e24523f72b04d.
+Base da integração: upstream estável **1.0.9**, commit `cabe426b13aece1064636fc071a1f067df94d5c3`.
+A branch `upstream-sync` continua sendo o espelho limpo do upstream, inclusive versões RC.
 
 ## Estado do desenvolvimento
 
-Compilação ARM64 concluída. O teste físico no Switch continua pendente.
+A compilação ARM64 da integração 1.0.9 deve ser validada pelo workflow Fork Switch build.
+Os resultados da build 1.0.6 mencionados abaixo são históricos. O teste físico no Switch continua pendente.
 Esta branch preserva o trabalho recuperado da build anterior e a adaptação para a interface Arisa.
 
 ## Recursos do fork
@@ -13,6 +15,10 @@ Esta branch preserva o trabalho recuperado da build anterior e a adaptação par
 - Atalho do menu e duração de pressão nas configurações de controle.
 - Ponte opcional DualSenseFX para o MissionControl modificado.
 - Correções de limites de relatórios, sincronização e seleção de controles.
+- O upstream 1.0.7 removeu o backend akira-input. A build customizada mantém o backend estendido opcional do fork (incluindo DualSenseFX) e usa a leitura HID do Npad selecionado para a escolha L+R; o backend HID simplificado permanece no código do upstream, mas não é o backend ativo desta build.
+- LSFG: preparação antecipada das barreiras de dependência e dos limites de slots; a ordem, os shaders, o cache de imagens e a precisão não foram alterados. Cancelamento de apresentações pendentes ao pausar/retomar ou receber um novo quadro.
+- Interface do LSFG traduzida para português brasileiro.
+- Testes host: HOME/Captura, diagnóstico, equivalência de bindings/barreiras nos quatro modos e 18 testes de apresentação, temporização e áudio passaram. Isso não mede FPS, ghosting ou latência real.
 
 LSFG exige stream 720p30 e uma cópia licenciada de Lossless.dll em /switch/akira/lsfg/Lossless.dll.
 As configurações de geração de quadros valem na próxima conexão.
