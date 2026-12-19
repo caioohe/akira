@@ -9,12 +9,13 @@
  * record() never compiles, allocates, waits or submits commands. */
 class NativeLsfg {
 public:
+  static bool poll(bool performance, unsigned divisor, std::unique_ptr<NativeLsfg>& result, std::string& error);
   static std::unique_ptr<NativeLsfg> prepare(bool performance, unsigned flow_denominator,
       const char *dll_path, const char *cache_root, std::string &error);
   bool initializeGpu(DkDevice device, unsigned width, unsigned height, std::string &error);
   ~NativeLsfg();
   const dk::Image *input() const;
-  bool record(DkCmdBuf cmd, const dk::Image *&generated,
+  bool record(DkCmdBuf cmd, bool interpolate, const dk::Image *&generated,
               const dk::Image *&original, std::string &error);
   // Optional, immutable descriptors; never changes the compute graph.
   bool initializeHudProtection();

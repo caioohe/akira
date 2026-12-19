@@ -119,8 +119,8 @@ bind(gl, "glBindBufferBase", None, U, U, U)(0x8A11, 0, ubo)
 set_mode = bind(gl, "glBufferData", None, U, C.c_ssize_t, P, U)
 
 
-def render(current, previous, generated, center=-1, hud=True):
-    set_mode(0x8A11, 16, (F * 4)(center, float(hud), 0, 0), 0x88E4)
+def render(current, previous, generated, center=-1, hud=True, auto=False):
+    set_mode(0x8A11, 16, (F * 4)(center, float(hud), float(auto), 0), 0x88E4)
     for i, img in enumerate((current, previous, generated)):
         active(0x84C0 + i)
         bind_texture(0x0DE1, tex[i])
@@ -250,6 +250,32 @@ for hud in (False, True):
         assert get(protected, 0, 8) == get(gen, 0, 8)
         assert get(protected, W-1, 8) == get(gen, W-1, 8)
         print("PASS: synthetic silhouette restored, HUD", hud, "anchor", center)
+
+# A fast object crosses a flat background between the two real frames.
+cur, prev, gen = image(25), image(25), image(25)
+for img, start in ((prev, 1), (gen, 6), (cur, 11)):
+    for y in range(5, 11):
+        for x in range(start, start + 4):
+            put(img, x, y, 200)
+assert render(cur, prev, gen, hud=False, auto=True) == bytes(gen)
+print("PASS: adaptive mode preserves a moving block on a flat background")
+
+# Cover all positions in the original dropout reproduction, including
+# off-centre ones. A correct shifted feature must not be duplicated.
+for hud in (False, True):
+    for x in range(3, 14):
+        cur, prev, gen = image(175), image(90), image(140)
+        for y in range(6, 10):
+            put(cur, x, y, 35)
+            put(prev, x-1, y, 35)
+        out = render(cur, prev, gen, hud=hud, auto=True)
+        assert all(get(out, x, y) == pixel(35) for y in range(6, 10))
+        assert get(out, x-1, 8) == pixel(140)
+        assert render(cur, image(90), gen, hud=hud, auto=True) == bytes(gen)
+        for y in range(6, 10):
+            put(gen, x-1, y, 35)
+        assert render(cur, prev, gen, hud=hud, auto=True) == bytes(gen)
+    print("PASS: adaptive dropout, disocclusion and correct shift at 11 positions, HUD", hud)
 
 make_current(display, None, None, None)
 bind(egl, "eglDestroyContext", U, P, P)(display, context)

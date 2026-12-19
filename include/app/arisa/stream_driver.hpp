@@ -195,6 +195,8 @@ private:
     std::shared_ptr<consoles::Host> owned;
     std::string lastConsole;
     std::optional<std::string> preparing;
+    std::optional<play::ui::StreamTuning> pendingTuning;
+    bool reconnectAfterTuning = false;
     bool videoActive = false;
     bool videoStarting = false;
     bool sessionStarted = false;

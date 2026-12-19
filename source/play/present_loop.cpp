@@ -1,6 +1,7 @@
 #include "play/present_loop.hpp"
 
 #include "log/log.hpp"
+#include <utility>
 
 namespace akira::play {
 
@@ -62,7 +63,10 @@ void PresentLoop::present(PresentTiming::Kind kind, std::unique_lock<std::mutex>
     // A newer decoded frame supersedes the previous interpolation followup,
     // even if the presentation slot is busy.
     if (kind == PresentTiming::Kind::frame)
+    {
         followup.reset();
+        retryOriginal = false;
+    }
     const std::uint32_t wanted = held.load(std::memory_order_acquire) ? pacing.pausedInterval : pacing.liveInterval;
     if (appliedInterval != wanted)
     {
@@ -76,15 +80,23 @@ void PresentLoop::present(PresentTiming::Kind kind, std::unique_lock<std::mutex>
     if (!shown)
     {
         timing.missed(shown.error());
+        // One short retry for a busy slot. Release the lock while waiting,
+        // so a new decode or pause can supersede the outstanding original.
+        if (kind == PresentTiming::Kind::repaint && std::exchange(retryOriginal, false)
+            && shown.error() == PresentTiming::Miss::busy && !held.load()
+            && followupEpoch == pauseEpoch.load() && target.needsFollowup())
+            followup = Clock::now() + std::chrono::milliseconds(1);
         return;
     }
     timing.presented(kind, PresentTiming::Stamps{ .ready = ready, .submitted = shown->submitted, .presented = shown->presented });
+    retryOriginal = false;
     lastPresent = shown->presented;
     followup.reset();
     if (kind == PresentTiming::Kind::frame && target.needsFollowup()
         && !held.load(std::memory_order_acquire)
         && epoch == pauseEpoch.load(std::memory_order_acquire))
     {
+        retryOriginal = true;
         followupEpoch = epoch;
         followup = ready + std::chrono::microseconds(16667);
         nudges.fetch_add(1, std::memory_order_release);

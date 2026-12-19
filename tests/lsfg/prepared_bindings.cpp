@@ -27,6 +27,29 @@ int main(){
    p.entry.slot_count=p.slots.size();c.passes.push_back(p);plan.dispatches.push_back({i,160,90});
   }
   assert(succeeded(prepared.prepare(c,plan,layout,schedule.cycle)));
+  // Simulate two warmup frames and intermittent skipped midpoints.
+  // Every subsequent read must see the same last writer as a full run.
+  std::vector<unsigned> full(layout.images.size()), reduced(full);
+  unsigned skipped=0;
+  for(unsigned frame=0;frame<schedule.cycle*4;++frame){
+   bool skip=frame<schedule.warmup_frames || frame%5==3;
+   for(unsigned i=0;i<c.graph.dispatches.size();++i){
+    const auto& b=prepared.at(frame%schedule.cycle,i);
+    bool execute=!skip || c.graph.dispatches[i].stage==graph::prepass_stage;
+    if(!execute) ++skipped;
+    if(execute) for(unsigned j=0;j<b.texture_count;++j){
+     auto image=b.textures[j].image;
+     assert(full[image]==reduced[image]);
+    }
+    for(unsigned j=0;j<b.storage_count;++j){
+     auto image=b.storages[j].image;
+     full[image]=1+frame*c.graph.dispatches.size()+i;
+     if(execute) reduced[image]=full[image];
+    }
+   }
+  }
+  assert(skipped>0);
+  std::cout<<"skipped="<<skipped<<" ";
   unsigned barriers=0, invalidations=0;
   for(unsigned phase=0;phase<schedule.cycle*3;++phase){
    std::vector<uint8_t> hazards(layout.images.size());

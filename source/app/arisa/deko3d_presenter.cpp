@@ -361,7 +361,9 @@ auto Deko3dPresenter::present([[maybe_unused]] play::PresentTiming::Kind kind, p
     }
     startReadback(commands, *frame);
 #ifdef AKIRA_LSFG
-    if (auto compute = pass.computeQueue())
+    // Only a fresh decode can dispatch compute. The display queue already
+    // waits for that work. A real-frame blit needs no second queue round trip.
+    if (auto compute = pass.computeQueue(); compute && kind == play::PresentTiming::Kind::frame)
         slot.submitOnCompute(*queue, compute);
     else
 #endif

@@ -68,6 +68,11 @@ public:
 
 private:
 #ifdef AKIRA_LSFG
+    void pollLsfg();
+    bool preparingLsfg = false, preparePerformance = true;
+    unsigned prepareDivisor = 4;
+    std::chrono::steady_clock::time_point prepareStarted{};
+    unsigned midpoints = 0, followups = 0, bypassed = 0, missedOriginals = 0;
     std::unique_ptr<NativeLsfg> lsfg;
     std::optional<Shader> m_hud_shader;
     GpuBuffer m_protection_modes;

@@ -98,7 +98,8 @@ auto PictureSection::body(composition::Context& context) const -> composition::E
             [&settings] { return settings.lsfgHudProtection(); }, [&settings](bool v) { settings.setLsfgHudProtection(v); }));
         generation.push_back(rows.picker<int>(rows.text("akira/settings/lsfg_camera"), "",
             {{0,rows.text("akira/stream_menu/opt_off")}, {1,rows.text("akira/settings/rail_edge_left")},
-             {2,rows.text("akira/settings/lsfg_center")}, {3,rows.text("akira/settings/rail_edge_right")}},
+             {2,rows.text("akira/settings/lsfg_center")}, {3,rows.text("akira/settings/rail_edge_right")},
+             {4,rows.text("akira/hosts/auto")}},
             [&settings] { return settings.lsfgCameraZone(); }, [&settings](int v) { settings.setLsfgCameraZone(v); }));
     }
     generation.push_back(rows.note(rows.text("akira/settings/lsfg_note"), false));

@@ -5,6 +5,8 @@
  */
 #include "native_lsfg.h"
 #include "prepared_bindings.hpp"
+#include "preparation.hpp"
+#include <switch.h>
 #include <deko3d.hpp>
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
@@ -219,6 +221,27 @@ struct NativeLsfg::State {
 
 NativeLsfg::NativeLsfg(std::unique_ptr<State> state) : state_(std::move(state)) {}
 NativeLsfg::~NativeLsfg() = default;
+namespace {
+struct ShaderWorker {
+  Thread thread{};
+  bool start(void (*run)(void*), void* job) {
+    // SPIRV-Cross and UAM need more stack than a small media worker.
+    if (R_FAILED(threadCreate(&thread, run, job, nullptr, 4 * 1024 * 1024, 0x30, -2))) return false;
+    if (R_SUCCEEDED(threadStart(&thread))) return true;
+    threadClose(&thread);
+    return false;
+  }
+  void join() {
+    threadWaitForExit(&thread);
+    threadClose(&thread);
+  }
+};
+}
+bool NativeLsfg::poll(bool performance, unsigned divisor, std::unique_ptr<NativeLsfg>& result, std::string& error) {
+  static akira::lsfg_runtime::Preparation<NativeLsfg, ShaderWorker> preparation;
+  return preparation.poll(performance, divisor, result, error);
+}
+
 std::unique_ptr<NativeLsfg> NativeLsfg::prepare(bool performance, unsigned denominator,
     const char *dll, const char *root, std::string &error) {
   try {
@@ -286,7 +309,7 @@ bool NativeLsfg::bindHudTextures(DkCmdBuf cmd, const dk::Image *original) {
   return true;
 }
 void NativeLsfg::reset() { state_->warmup = 0; }
-bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
+bool NativeLsfg::record(DkCmdBuf cmd, bool interpolate, const dk::Image *&generated,
     const dk::Image *&original, std::string &error) {
   static_cast<void>(error);
   auto &s = *state_; generated = nullptr; original = input();
@@ -297,11 +320,16 @@ bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
   dkCmdBufBindImageDescriptorSet(cmd, s.descriptor_memory.getGpuAddr(), s.descriptors.image_descriptors);
   dkCmdBufBindSamplerDescriptorSet(cmd, s.descriptor_memory.getGpuAddr() +
       s.descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
-  for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++)
+  // Only the prepass updates temporal history. Skip synthesis when the
+  // result cannot be presented, but keep history, barriers and phase intact.
+  const bool synthesize = interpolate && s.warmup >= s.schedule.warmup_frames;
+  for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++) {
+    if (!synthesize && s.cache.graph.dispatches[i].stage != graph::prepass_stage) continue;
     s.dispatch(cmd, i);
+  }
   dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
   if (s.warmup < s.schedule.warmup_frames) s.warmup++;
-  else generated = &s.images[s.generated_index];
+  if (synthesize) generated = &s.images[s.generated_index];
   s.phase = (s.phase + 1) % s.schedule.cycle;
   return true;
 }

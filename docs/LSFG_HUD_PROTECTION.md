@@ -95,3 +95,27 @@ Physical A/B test on Switch OLED:
 
 No physical test or real-game ghosting/performance measurement was available
 when writing this proposal.
+
+## Experimental asynchronous preparation and adaptive repair
+
+During startup the session can show real frames while one CPU worker reads
+or builds the profile cache. GPU setup remains serialized with video recording.
+A failed preparation or GPU setup retries Performance 1/4 once if that is a
+different profile. This does not change the saved settings. After 60 seconds
+of pending preparation the session keeps native video. The compiler is not
+forcibly terminated and can finish the cache for another session. A stuck
+compiler can still delay process exit. The timeout does not cover GPU calls.
+The render log reports generated frames, real followups, direct frames and
+missed originals. These are recorded commands, not physical display timings.
+
+The optional Auto camera mode checks local color agreement in the real frames,
+vertical support, contrast and missing nearby detail in the generated frame.
+It can recover some lost contours without a fixed full-strength ellipse. It
+does not track people or use undocumented flow channels. Fast motion, highly
+textured backgrounds and low contrast remain challenging. Fixed modes retain
+their original behavior. Extra texture reads in Auto need hardware profiling.
+
+Hardware checks should compare native 720p30 with Performance 1/4, then 1/2,
+then Quality at each flow size, both on a cold cache and on reconnect. Check
+a camera pan, a moving silhouette, scrolling text and a pause/resume. Save
+the [LSFG] and [PRESENT] counters, noting whether GPU ready was logged.

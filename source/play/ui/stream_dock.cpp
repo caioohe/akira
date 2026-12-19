@@ -496,7 +496,8 @@ auto StreamDock::tuningPanel(TuningState tuning) const -> composition::Element
                     components::Text(s->text("akira/stream_menu/opt_off")).tag(0),
                     components::Text(s->text("akira/settings/rail_edge_left")).tag(1),
                     components::Text(s->text("akira/settings/lsfg_center")).tag(2),
-                    components::Text(s->text("akira/settings/rail_edge_right")).tag(3)));
+                    components::Text(s->text("akira/settings/rail_edge_right")).tag(3),
+                    components::Text(s->text("akira/hosts/auto")).tag(4)));
             }).picker_style(controls::PickerStyle::segmented()).labels_hidden()
                 .id(composition::ElementKey{ "stream-dock.camera" })));
     }

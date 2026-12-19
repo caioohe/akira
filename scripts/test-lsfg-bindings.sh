@@ -15,3 +15,6 @@ c++ -std=c++23 -g -O1 -fsanitize=address,undefined -ffunction-sections -fdata-se
     "$base/src/image_graph.cpp" "$base/src/schedule.cpp" "$base/src/binding.cpp" "$base/src/layout.cpp" \
     "$base/src/shader_set.cpp" -o build/tests/lsfg/bindings
 ASAN_OPTIONS=detect_leaks=0 build/tests/lsfg/bindings
+c++ -std=c++23 -pthread -g -O1 -fsanitize=address,undefined \
+    -Isource/platform/video/deko3d/lsfg tests/lsfg/preparation.cpp -o build/tests/lsfg/preparation
+ASAN_OPTIONS=detect_leaks=0 build/tests/lsfg/preparation

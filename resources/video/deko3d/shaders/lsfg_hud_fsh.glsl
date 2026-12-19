@@ -7,7 +7,7 @@ layout (binding = 0) uniform sampler2D currentReal;
 layout (binding = 1) uniform sampler2D previousReal;
 layout (binding = 2) uniform sampler2D generatedFrame;
 layout (binding = 0, std140) uniform ProtectionMode {
-    vec4 mode; // camera center x (-1 disables), HUD enable, reserved, reserved
+    vec4 mode; // camera center x (-1 disables), HUD enable, adaptive repair, reserved
 };
 
 // All thresholds are in 8-bit RGB code values, in the decoded history images.
@@ -46,6 +46,39 @@ float edgeConfidence(vec2 uv, vec3 center, vec3 delta)
     return confidence * leak * (1.0 - smoothstep(5.0, 16.0, residual));
 }
 
+// Local loss of a persistent detail in the middle of the game view.
+// Do not paint a second copy if the midpoint has a nearby matching feature.
+float adaptiveRepair(vec3 current, vec3 generated)
+{
+    vec2 pos = abs(vTexCoord - vec2(0.5));
+    float region = 1.0 - smoothstep(0.35, 0.43, max(pos.x, pos.y));
+    float missing = smoothstep(32.0, 88.0, distanceCode(current, generated));
+    if (region * missing <= 0.0) return 0.0;
+
+    vec2 stepUV = 1.0 / vec2(textureSize(currentReal, 0));
+    vec2 x = vec2(stepUV.x, 0.0);
+    vec2 y = vec2(0.0, stepUV.y);
+    // Require vertical support in the latest image and a match in the
+    // preceding image. A single-frame flash or newly visible object fails.
+    float support = min(distanceCode(current, textureLod(currentReal, vTexCoord + y, 0.0).rgb),
+                        distanceCode(current, textureLod(currentReal, vTexCoord - y, 0.0).rgb));
+    if (support >= 24.0) return 0.0;
+    float old = distanceCode(current, textureLod(previousReal, vTexCoord, 0.0).rgb);
+    float nearMatch = 255.0;
+    float contrast = 0.0;
+    for (int i = 0; i < 4; ++i)
+    {
+        vec2 uv = vTexCoord + (i == 0 ? x : i == 1 ? -x : i == 2 ? y : -y);
+        contrast = max(contrast, distanceCode(current, textureLod(currentReal, uv, 0.0).rgb));
+        old = min(old, distanceCode(current, textureLod(previousReal, uv, 0.0).rgb));
+        nearMatch = min(nearMatch, distanceCode(current, textureLod(generatedFrame, uv, 0.0).rgb));
+    }
+    // Flat background in both real frames can legitimately contain a
+    // moving object at the midpoint. Repair only near a real contour.
+    return region * missing * smoothstep(18.0, 48.0, contrast) * (1.0 - smoothstep(6.0, 24.0, max(support, old)))
+         * smoothstep(18.0, 54.0, nearMatch);
+}
+
 void main()
 {
     vec3 current = textureLod(currentReal, vTexCoord, 0.0).rgb;
@@ -54,6 +87,7 @@ void main()
     // core even when both endpoints differ. Feather only the outer ring.
     vec2 offset = (vTexCoord - vec2(mode.x, 0.49)) / vec2(0.095, 0.215);
     float anchor = 1.0 - smoothstep(1.0, 2.25, dot(offset, offset));
+    if (mode.z > 0.5) anchor = adaptiveRepair(current, generated.rgb);
     if (mode.y < 0.5 || anchor >= 1.0)
     {
         outColor = vec4(mix(generated.rgb, current, anchor), generated.a);

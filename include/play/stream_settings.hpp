@@ -89,7 +89,7 @@ public:
     bool lsfgHudProtection() const { return hudProtection; }
     void setLsfgHudProtection(bool v) { hudProtection = v; }
     int lsfgCameraZone() const { return cameraZone.load(); }
-    void setLsfgCameraZone(int v) { cameraZone.store(v >= 0 && v <= 3 ? v : 0); }
+    void setLsfgCameraZone(int v) { cameraZone.store(v >= 0 && v <= 4 ? v : 0); }
     int flowDivisor() const { return flow; }
     void setFlowDivisor(int v) { flow = v == 2 ? 2 : 4; }
     bool ditheringEnabled() const { return dithering; }
