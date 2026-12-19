@@ -452,6 +452,40 @@ void StreamDriver::open(consoles::Host& target, libchiaking::play::ConsoleHandov
 
 void StreamDriver::tick()
 {
+    if (std::exchange(reconnectAfterTuning, false))
+    {
+        if (!connection && preparing && *preparing == lastConsole)
+        {
+            preparing.reset();
+            model.home();
+            reconnect();
+            return;
+        }
+    }
+    if (auto request = std::exchange(pendingTuning, std::nullopt);
+        request && connection && host && !host->isCloud() && dock && !confirmLeave)
+    {
+        const auto& options = *request;
+        log::info("[ARISA] saving stream tuning");
+        services.stream.setLsfgEnabled(options.enabled);
+        services.stream.setLsfgPerformance(options.performance);
+        services.stream.setFlowDivisor(options.flow);
+        services.controllers.setDualsenseFx(options.bridge);
+        tuneLive(options);
+        log::info("[ARISA] leaving old session after tuning");
+        intentionalDisconnect = true;
+        connection->leave(false);
+        stop();
+        // Allow the UI to paint before the synchronous shader cache preparation.
+        const auto& entries = services.hosts.entries();
+        const auto found = entries.find(lastConsole);
+        if (found != entries.end() && found->second && !connection)
+        {
+            prepare(*found->second, services.strings.text("akira/stream/reconnecting"));
+            reconnectAfterTuning = prepared(*found->second);
+        }
+        return;
+    }
     if (waitingForPads)
         waitForPads();
     if (couchVisible())
@@ -582,6 +616,7 @@ void StreamDriver::openDock(std::optional<play::StreamControls::Control> opening
 
 void StreamDriver::closeDock()
 {
+    pendingTuning.reset();
     mapping.cancel();
     if (couch.model)
         couch.model->close();
@@ -666,6 +701,7 @@ void StreamDriver::finishLeave(bool rest)
 
 void StreamDriver::cancel()
 {
+    reconnectAfterTuning = false;
     if (!connection && preparing)
     {
         log::info("[ARISA] title start cancelled before connecting");
@@ -702,6 +738,31 @@ void StreamDriver::reconnect()
         return;
     notifier.notify(services.strings.text("akira/stream/reconnecting"));
     open(*found->second, libchiaking::play::ConsoleHandover::just_left);
+}
+
+auto StreamDriver::tuning() const -> play::ui::StreamTuning
+{
+    return { .enabled = services.stream.lsfgEnabled(),
+        .performance = services.stream.lsfgPerformance(), .flow = services.stream.flowDivisor(),
+        .hud = services.stream.lsfgHudProtection(), .camera = services.stream.lsfgCameraZone(),
+        .bridge = services.controllers.dualsenseFx(), .triggers = services.controllers.fxTriggers() };
+}
+
+void StreamDriver::tuneLive(play::ui::StreamTuning options)
+{
+    services.stream.setLsfgHudProtection(options.hud);
+    services.stream.setLsfgCameraZone(options.camera);
+    services.controllers.setFxTriggers(options.triggers);
+    services.store.save();
+}
+
+void StreamDriver::applyTuning(play::ui::StreamTuning options)
+{
+    if (!connection || !host || host->isCloud())
+        return;
+    // Never destroy the overlay or its GPU presentation inside its own button callback.
+    if (!pendingTuning)
+        pendingTuning = options;
 }
 
 void StreamDriver::restart()

@@ -29,6 +29,7 @@ void ControllerSettings::read(const toml::table& config)
     setMenuHoldMs(input::NormalizeMenuHoldMs(config["input"]["menu_hold_ms"].value_or(int64_t{3000})));
     const bool legacySystemButtons = config["input"]["switch_system_buttons"].value_or(false);
     setDualsenseFx(config["input"]["dualsense_fx"].value_or(false));
+    setFxTriggers(config["input"]["dualsense_fx_triggers"].value_or(true));
     const auto input = config["input"];
     if (auto val = input["haptic"].value<int64_t>())
         haptic = static_cast<HapticPreset>(*val);
@@ -199,6 +200,7 @@ void ControllerSettings::write(toml::table& config) const
     toml::table input;
     if (menuHoldMs() != 3000) input.insert("menu_hold_ms", menuHoldMs());
     if (dualsenseFx()) input.insert("dualsense_fx", true);
+    if (!fxTriggers()) input.insert("dualsense_fx_triggers", false);
     input.insert("haptic", std::to_underlying(haptic));
     input.insert("gyro_source", std::to_underlying(gyro));
 

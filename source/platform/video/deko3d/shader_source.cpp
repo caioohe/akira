@@ -15,6 +15,7 @@ std::string_view ShaderSource::stem(StaticShader shader)
     case StaticShader::OverlayVertex: return "overlay_vsh";
     case StaticShader::OverlayFragment: return "overlay_fsh";
     case StaticShader::BorderFragment: return "border_fsh";
+    case StaticShader::LsfgHudFragment: return "lsfg_hud_fsh";
     }
     return {};
 }

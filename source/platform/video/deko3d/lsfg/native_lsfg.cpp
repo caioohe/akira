@@ -5,6 +5,8 @@
  */
 #include "native_lsfg.h"
 #include "prepared_bindings.hpp"
+#include "preparation.hpp"
+#include <switch.h>
 #include <deko3d.hpp>
 #include <lsfg/backend/binding.hpp>
 #include <lsfg/backend/cache_load.hpp>
@@ -50,9 +52,9 @@ struct NativeLsfg::State {
   backend::DescriptorLayout descriptors;
   akira::lsfg_runtime::PreparedBindings prepared_bindings;
   dk::UniqueMemBlock code_memory, image_memory, descriptor_memory, uniform_memory;
+  dk::UniqueMemBlock hud_descriptors;
   std::vector<DkShader> shaders;
   std::vector<dk::Image> images;
-  std::vector<uint8_t> hazards;
   unsigned phase{}, warmup{}, generated_index{UINT32_MAX};
 
   dk::UniqueMemBlock allocate(uint64_t size, unsigned flags) {
@@ -185,39 +187,29 @@ struct NativeLsfg::State {
     }
     if (!status(prepared_bindings.prepare(cache, plan, descriptors, schedule.cycle),
                 "binding preparation failed", error)) return false;
-    hazards.assign(images.size(), 0);
     std::printf("LSFG Deko3D: %ux%u, %u passes, %u images, %u MiB image pool\n",
         width, height, unsigned(shaders.size()), unsigned(images.size()), arena.block_size() / (1024 * 1024));
     return true;
   }
   void dispatch(DkCmdBuf cmd, unsigned index) {
     const auto &b = prepared_bindings.at(phase, index);
-    bool barrier = false; unsigned invalidate = 0;
-    for (unsigned i = 0; i < b.texture_count; i++) if (hazards[b.textures[i].image] & 2) {
-      barrier = true; invalidate |= DkInvalidateFlags_Image;
-    }
-    for (unsigned i = 0; i < b.storage_count; i++) if (hazards[b.storages[i].image]) barrier = true;
-    if (barrier) {
-      dkCmdBufBarrier(cmd, DkBarrier_Primitives, invalidate);
-      std::fill(hazards.begin(), hazards.end(), 0);
-    }
+    const auto &m = prepared_bindings.metadata(phase, index);
+    if (m.barrier)
+      dkCmdBufBarrier(cmd, DkBarrier_Primitives, m.invalidateImages ? DkInvalidateFlags_Image : 0);
     std::array<DkResHandle, backend::max_texture_slots> textures{};
     std::array<DkResHandle, backend::max_storage_slots> storages{};
-    unsigned nt = 0, ns = 0;
     for (unsigned i = 0; i < b.texture_count; i++) {
       const auto &t = b.textures[i];
       textures[t.slot] = dkMakeTextureHandle(t.descriptor, t.sampler);
-      nt = std::max(nt, t.slot + 1); hazards[t.image] |= 1;
     }
     for (unsigned i = 0; i < b.storage_count; i++) {
       const auto &t = b.storages[i];
       storages[t.slot] = dkMakeImageHandle(t.descriptor);
-      ns = std::max(ns, t.slot + 1); hazards[t.image] |= 2;
     }
     const DkShader *shader = &shaders[b.pass];
     dkCmdBufBindShaders(cmd, DkStageFlag_Compute, &shader, 1);
-    if (nt) dkCmdBufBindTextures(cmd, DkStage_Compute, 0, textures.data(), nt);
-    if (ns) dkCmdBufBindImages(cmd, DkStage_Compute, 0, storages.data(), ns);
+    if (m.textureSlots) dkCmdBufBindTextures(cmd, DkStage_Compute, 0, textures.data(), m.textureSlots);
+    if (m.storageSlots) dkCmdBufBindImages(cmd, DkStage_Compute, 0, storages.data(), m.storageSlots);
     if (b.uniform_slot != backend::no_slot) {
       const DkBufExtents uniform{uniform_memory.getGpuAddr() + b.uniform_buffer * backend::uniform_buffer_stride,
                                 backend::uniform_buffer_stride};
@@ -229,6 +221,27 @@ struct NativeLsfg::State {
 
 NativeLsfg::NativeLsfg(std::unique_ptr<State> state) : state_(std::move(state)) {}
 NativeLsfg::~NativeLsfg() = default;
+namespace {
+struct ShaderWorker {
+  Thread thread{};
+  bool start(void (*run)(void*), void* job) {
+    // SPIRV-Cross and UAM need more stack than a small media worker.
+    if (R_FAILED(threadCreate(&thread, run, job, nullptr, 4 * 1024 * 1024, 0x30, -2))) return false;
+    if (R_SUCCEEDED(threadStart(&thread))) return true;
+    threadClose(&thread);
+    return false;
+  }
+  void join() {
+    threadWaitForExit(&thread);
+    threadClose(&thread);
+  }
+};
+}
+bool NativeLsfg::poll(bool performance, unsigned divisor, std::unique_ptr<NativeLsfg>& result, std::string& error) {
+  static akira::lsfg_runtime::Preparation<NativeLsfg, ShaderWorker> preparation;
+  return preparation.poll(performance, divisor, result, error);
+}
+
 std::unique_ptr<NativeLsfg> NativeLsfg::prepare(bool performance, unsigned denominator,
     const char *dll, const char *root, std::string &error) {
   try {
@@ -258,8 +271,45 @@ bool NativeLsfg::initializeGpu(DkDevice device, unsigned width, unsigned height,
 const dk::Image *NativeLsfg::input() const {
   return &state_->images[state_->phase % graph::history_image_count];
 }
+// Bind separate sampled descriptors even if the LSFG graph never samples its
+// generated image itself. Reuse the two real history images; allocate no frame.
+bool NativeLsfg::initializeHudProtection() {
+  auto &s = *state_;
+  static_assert(graph::history_image_count == 2);
+  if (s.images.size() <= s.generated_index || s.generated_index < graph::history_image_count)
+    return false;
+  constexpr unsigned count = 3;
+  s.hud_descriptors = s.allocate(count * sizeof(DkImageDescriptor) + sizeof(DkSamplerDescriptor), kCpuGpu);
+  if (!s.hud_descriptors) return false;
+  auto *table = static_cast<DkImageDescriptor *>(s.hud_descriptors.getCpuAddr());
+  const unsigned indices[] = {0, 1, s.generated_index};
+  for (unsigned i = 0; i < count; ++i) {
+    DkImageView view; dkImageViewDefaults(&view, &s.images[indices[i]]);
+    dkImageDescriptorInitialize(&table[i], &view, false, false);
+  }
+  auto *sampler_desc = reinterpret_cast<DkSamplerDescriptor *>(table + count);
+  DkSampler sampler; dkSamplerDefaults(&sampler);
+  sampler.minFilter = sampler.magFilter = DkFilter_Linear;
+  for (auto &wrap : sampler.wrapMode) wrap = DkWrapMode_ClampToEdge;
+  dkSamplerDescriptorInitialize(sampler_desc, &sampler);
+  return true;
+}
+bool NativeLsfg::bindHudTextures(DkCmdBuf cmd, const dk::Image *original) {
+  auto &s = *state_;
+  if (!s.hud_descriptors) return false;
+  const unsigned current = original == &s.images[0] ? 0 : original == &s.images[1] ? 1 : 2;
+  if (current >= 2) return false;
+  constexpr unsigned count = 3;
+  dkCmdBufBindImageDescriptorSet(cmd, s.hud_descriptors.getGpuAddr(), count);
+  dkCmdBufBindSamplerDescriptorSet(cmd, s.hud_descriptors.getGpuAddr() + count * sizeof(DkImageDescriptor), 1);
+  dkCmdBufBarrier(cmd, DkBarrier_None, DkInvalidateFlags_Descriptors);
+  const DkResHandle textures[] = {dkMakeTextureHandle(current, 0), dkMakeTextureHandle(1 - current, 0),
+                                  dkMakeTextureHandle(2, 0)};
+  dkCmdBufBindTextures(cmd, DkStage_Fragment, 0, textures, count);
+  return true;
+}
 void NativeLsfg::reset() { state_->warmup = 0; }
-bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
+bool NativeLsfg::record(DkCmdBuf cmd, bool interpolate, const dk::Image *&generated,
     const dk::Image *&original, std::string &error) {
   static_cast<void>(error);
   auto &s = *state_; generated = nullptr; original = input();
@@ -270,12 +320,16 @@ bool NativeLsfg::record(DkCmdBuf cmd, const dk::Image *&generated,
   dkCmdBufBindImageDescriptorSet(cmd, s.descriptor_memory.getGpuAddr(), s.descriptors.image_descriptors);
   dkCmdBufBindSamplerDescriptorSet(cmd, s.descriptor_memory.getGpuAddr() +
       s.descriptors.image_descriptors * sizeof(DkImageDescriptor), backend::sampler_descriptor_count);
-  std::fill(s.hazards.begin(), s.hazards.end(), 0);
-  for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++)
+  // Only the prepass updates temporal history. Skip synthesis when the
+  // result cannot be presented, but keep history, barriers and phase intact.
+  const bool synthesize = interpolate && s.warmup >= s.schedule.warmup_frames;
+  for (unsigned i = 0; i < s.cache.graph.dispatches.size(); i++) {
+    if (!synthesize && s.cache.graph.dispatches[i].stage != graph::prepass_stage) continue;
     s.dispatch(cmd, i);
+  }
   dkCmdBufBarrier(cmd, DkBarrier_Full, DkInvalidateFlags_Image | DkInvalidateFlags_Descriptors);
   if (s.warmup < s.schedule.warmup_frames) s.warmup++;
-  else generated = &s.images[s.generated_index];
+  if (synthesize) generated = &s.images[s.generated_index];
   s.phase = (s.phase + 1) % s.schedule.cycle;
   return true;
 }

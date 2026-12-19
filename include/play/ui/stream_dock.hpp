@@ -35,7 +35,7 @@ namespace akira::play::ui {
 
 class StreamDock final : public ::arisa::composition::Component {
 public:
-    enum class Panel { Stream, Colour, Sound, Statistics, Controls, Players, Session };
+    enum class Panel { Stream, Tuning, Colour, Sound, Statistics, Controls, Players, Session };
 
     static constexpr float panelWidth = 700.0F;
 
@@ -69,6 +69,7 @@ public:
         friend bool operator==(const Session&, const Session&) = default;
     };
 
+    static constexpr ::arisa::composition::StateKey<StreamTuning> tuningKey{ "stream-dock-tuning" };
     static constexpr ::arisa::composition::StateKey<int> selected{ "stream-dock-selected", 0 };
     static constexpr ::arisa::composition::StateKey<bool> mappingShown{ "stream-dock-mapping", false };
     static const ::arisa::composition::StateKey<DiagnosticsReport> sampled;
@@ -95,7 +96,10 @@ private:
     auto opening(const std::vector<Panel>& shown) const -> int;
     auto dock(::arisa::composition::StateHandle<int> chosen, const std::vector<Panel>& shown) const
         -> ::arisa::composition::Element;
-    auto streamPanel(const settings::ui::PictureOptions::Values& values) const -> ::arisa::composition::Element;
+    using TuningState = ::arisa::composition::StateHandle<StreamTuning>;
+    auto tuningPanel(TuningState tuning) const -> ::arisa::composition::Element;
+    auto restartButton(TuningState tuning) const -> ::arisa::composition::Element;
+    auto streamPanel(const settings::ui::PictureOptions::Values& values, TuningState tuning) const -> ::arisa::composition::Element;
     auto bitrateRow(StreamProfile profile, const PictureProfile& shown) const -> ::arisa::composition::Element;
     static auto panelFor(StreamControls::Control control) -> Panel;
     auto controlsPanel(const settings::ui::ControlOptions::Values& values,
@@ -104,7 +108,7 @@ private:
     auto swipe(settings::ui::ControlOptions::Swipe direction, const char* key, bool enabled) const
         -> ::arisa::composition::Element;
     auto counter(const DiagnosticsReport::Counter& shown) const -> ::arisa::composition::Element;
-    auto panel(Panel shown, const DiagnosticsReport& report,
+    auto panel(Panel shown, TuningState tuning, const DiagnosticsReport& report,
         ::arisa::composition::StateHandle<DiagnosticsAppearance> look, ::arisa::composition::StateHandle<int> chosenTopic,
         const settings::ui::ControlOptions::Values& pad, ::arisa::composition::StateHandle<bool> board,
         const std::optional<settings::ui::PictureOptions::Values>& values,

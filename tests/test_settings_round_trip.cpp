@@ -298,6 +298,18 @@ plus_catalog = true
 product_id = "UP0002-PPSA00002_00-GAME000000000000"
 name = "Second Game"
 
+[[profiles.pairings]]
+hardware_id = "a0b1c2d3e4f5"
+rp_regist_key = "ERITFBUWFxgZGhscHR4fIA=="
+rp_key = "ISIjJCUmJygpKissLS4vMA=="
+rp_key_type = 1
+device_uid = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
+
+[[profiles]]
+profile_id = 2
+online_id = "RemotePlayer"
+account_id = "CQoLDA0ODxA="
+
 [profiles.sign_in]
 npsso = "npsso-token-value"
 npsso_obtained_at = 1700000000000
@@ -317,18 +329,6 @@ remote_play_refresh_token_expires_at = 1705184000000
 region_country = "GB"
 region_language = "en"
 device_id = "00000007004100800123456789abcdef0123456789abcdef"
-
-[[profiles.pairings]]
-hardware_id = "a0b1c2d3e4f5"
-rp_regist_key = "ERITFBUWFxgZGhscHR4fIA=="
-rp_key = "ISIjJCUmJygpKissLS4vMA=="
-rp_key_type = 1
-device_uid = "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
-
-[[profiles]]
-profile_id = 2
-online_id = "RemotePlayer"
-account_id = "CQoLDA0ODxA="
 
 [[consoles]]
 console_id = 3
@@ -729,4 +729,92 @@ TEST(settings_store_converts_a_legacy_config)
         CHECK_EQ(den.legacyRegistrations.front().profileId, int64_t{1});
     }
     CHECK(std::filesystem::exists(directory.path() / "akira.toml"));
+}
+
+TEST(account_settings_tell_which_account_and_name_another_profile_holds)
+{
+    ScratchDirectory directory;
+    LoadedSettings settings(directory.path());
+    akira::accounts::Profile signedIn;
+    signedIn.accountId = "AQIDBAUGBwg=";
+    signedIn.onlineId = "kid_player";
+    const int64_t signedInId = settings.accounts.addProfile(signedIn);
+    akira::accounts::Profile legacy;
+    legacy.legacy = true;
+    legacy.accountId = "CAcGBQQDAgE=";
+    legacy.onlineId = "Living Room";
+    const int64_t legacyId = settings.accounts.addProfile(legacy);
+
+    CHECK(settings.accounts.profileHolding("CAcGBQQDAgE=", signedInId) == legacyId);
+    CHECK(!settings.accounts.profileHolding("CAcGBQQDAgE=", legacyId));
+    CHECK(!settings.accounts.profileHolding("AAAAAAAAAAE=", 0));
+    CHECK(settings.accounts.nameTaken("kid_player", 0));
+    CHECK(!settings.accounts.nameTaken("kid_player", signedInId));
+}
+
+TEST(sign_in_store_never_loads_or_keeps_a_sign_in_on_a_legacy_profile)
+{
+    ScratchDirectory directory;
+    directory.write("akira.toml",
+        "[[profiles]]\n"
+        "profile_id = 1\n"
+        "online_id = \"HomePlayer\"\n"
+        "account_id = \"AQIDBAUGBwg=\"\n"
+        "legacy = true\n"
+        "\n"
+        "[profiles.sign_in]\n"
+        "npsso = \"borrowed-npsso\"\n");
+    {
+        LoadedSettings settings(directory.path());
+        const auto signIns = settings.accounts.signIns().load_saved_users();
+        REQUIRE(signIns.has_value());
+        CHECK(signIns->empty());
+        settings.store.save();
+    }
+    const toml::table written = toml::parse_file((directory.path() / "akira.toml").string()).table();
+    const auto* profiles = written["profiles"].as_array();
+    REQUIRE(profiles != nullptr);
+    REQUIRE(profiles->size() == 1);
+    CHECK(!(*profiles->get_as<toml::table>(0)).contains("sign_in"));
+}
+
+
+TEST(pairing_store_keeps_one_pairing_when_two_profiles_share_an_account)
+{
+    const std::string pairing =
+        "[[profiles.pairings]]\n"
+        "hardware_id = \"a0b1c2d3e4f5\"\n"
+        "rp_regist_key = \"ERITFBUWFxgZGhscHR4fIA==\"\n"
+        "rp_key = \"ISIjJCUmJygpKissLS4vMA==\"\n"
+        "rp_key_type = 1\n";
+    ScratchDirectory directory;
+    directory.write("akira.toml",
+        "[[profiles]]\n"
+        "profile_id = 4\n"
+        "online_id = \"Twin\"\n"
+        "account_id = \"CQoLDA0ODxA=\"\n"
+        + pairing + pairing +
+        "[[profiles]]\n"
+        "profile_id = 5\n"
+        "online_id = \"Twin\"\n"
+        "account_id = \"CQoLDA0ODxA=\"\n"
+        + pairing + pairing);
+    for (int launch = 0; launch < 3; ++launch)
+    {
+        LoadedSettings settings(directory.path());
+        const auto saved = settings.consoles.pairings().load_saved_consoles();
+        REQUIRE(saved.has_value());
+        CHECK_EQ(saved->pairings.size(), size_t{1});
+        settings.store.save();
+    }
+    const toml::table written = toml::parse_file((directory.path() / "akira.toml").string()).table();
+    const auto* profiles = written["profiles"].as_array();
+    REQUIRE(profiles != nullptr);
+    REQUIRE(profiles->size() == 2);
+    for (std::size_t index = 0; index < profiles->size(); ++index)
+    {
+        const auto* pairings = (*profiles->get_as<toml::table>(index))["pairings"].as_array();
+        REQUIRE(pairings != nullptr);
+        CHECK_EQ(pairings->size(), size_t{1});
+    }
 }

@@ -87,6 +87,9 @@ public:
     void cancel() override;
     void reconnect() override;
     void restart() override;
+    auto tuning() const -> play::ui::StreamTuning override;
+    void tuneLive(play::ui::StreamTuning options) override;
+    void applyTuning(play::ui::StreamTuning options) override;
     void resume() override;
     void leave(bool rest) override;
     void goHome() override;
@@ -192,6 +195,8 @@ private:
     std::shared_ptr<consoles::Host> owned;
     std::string lastConsole;
     std::optional<std::string> preparing;
+    std::optional<play::ui::StreamTuning> pendingTuning;
+    bool reconnectAfterTuning = false;
     bool videoActive = false;
     bool videoStarting = false;
     bool sessionStarted = false;

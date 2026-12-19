@@ -23,8 +23,8 @@ origem/sucesso e checksum, publica exatamente o NRO testado e guarda uma release
 ## Atualizar upstream
 
 Track clean upstream roda semanalmente na branch padrão ou manualmente.
-Para integrar, crie uma branch a partir de lsfg-arisa, faça merge de upstream-sync
-sem squash e abra PR para lsfg-arisa. Resolva conflitos por recurso, rode os testes
+Para integrar, crie uma branch a partir de lsfg-arisa, faça merge da tag estável desejada (ou upstream-sync quando explicitamente solicitado)
+sem squash e abra PR para lsfg-arisa. Resolva conflitos por recurso, rode os testes (incluindo test-lsfg-pacing.sh)
 + build e faça o teste físico antes de promover. Não faça merge direto em stable.
 Os workflows de gestão devem existir também na branch padrão para schedule e
 workflow_dispatch aparecerem no GitHub.

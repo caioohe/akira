@@ -314,7 +314,7 @@ void Deko3dPresenter::startReadback(dk::CmdBuf commands, const Gpu::FrameTarget&
     reading->record(commands, frame);
 }
 
-auto Deko3dPresenter::present(play::PresentTiming::Kind, play::PresentTiming&)
+auto Deko3dPresenter::present([[maybe_unused]] play::PresentTiming::Kind kind, play::PresentTiming&)
     -> std::expected<play::PresentLoop::Presented, play::PresentTiming::Miss>
 {
     if (!takeover)
@@ -348,6 +348,9 @@ auto Deko3dPresenter::present(play::PresentTiming::Kind, play::PresentTiming&)
     dk::CmdBuf commands = slot.begin();
     {
         Recorder recorder(host, commands, *frame);
+#ifdef AKIRA_LSFG
+        recorder.repaint = kind == play::PresentTiming::Kind::repaint;
+#endif
         pass.record(recorder);
     }
     if (overlay)
@@ -358,7 +361,9 @@ auto Deko3dPresenter::present(play::PresentTiming::Kind, play::PresentTiming&)
     }
     startReadback(commands, *frame);
 #ifdef AKIRA_LSFG
-    if (auto compute = pass.computeQueue())
+    // Only a fresh decode can dispatch compute. The display queue already
+    // waits for that work. A real-frame blit needs no second queue round trip.
+    if (auto compute = pass.computeQueue(); compute && kind == play::PresentTiming::Kind::frame)
         slot.submitOnCompute(*queue, compute);
     else
 #endif

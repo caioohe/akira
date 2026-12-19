@@ -90,6 +90,8 @@ public:
     void selectNpad(HidNpadIdType npad) override;
 
     std::vector<platform::PadDescription> describePads() override;
+    bool holdsPickCombo(HidNpadIdType npad) const override;
+    std::vector<int> batteryLevels(const platform::PadDescription& pad) const override;
 
     bool backendAvailable() const override;
     void logBackendDevices() override;

@@ -51,6 +51,8 @@ public:
     bool switchSystemButtons() const { return usesSystemButton(bits(SwitchButton::Home)); }
     bool dualsenseFx() const { return fx.load(); }
     void setDualsenseFx(bool v) { fx.store(v); }
+    bool fxTriggers() const { return adaptive.load(); }
+    void setFxTriggers(bool v) { adaptive.store(v); }
     HapticPreset hapticPreset() const { return haptic; }
 
     GyroSource gyroSource() const { return gyro; }
@@ -96,6 +98,7 @@ private:
     std::atomic<input::MenuShortcut> shortcut{input::MenuShortcut::Default};
     std::atomic<int> holdMs{3000};
     std::atomic<bool> fx{false};
+    std::atomic<bool> adaptive{true};
     HapticPreset haptic = HapticPreset::Disabled;
     GyroSource gyro = GyroSource::Auto;
     std::map<std::string, RumbleProfile> rumbleProfiles;

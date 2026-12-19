@@ -12,6 +12,7 @@
 #include "play/audio_gain.hpp"
 #include "play/colour_adjustments.hpp"
 #include "play/volume.hpp"
+#include "play/lsfg_cadence.hpp"
 #include "play/present_loop.hpp"
 #include "play/present_timing.hpp"
 
@@ -26,6 +27,8 @@ public:
     auto present(PresentTiming::Kind kind, PresentTiming& timing)
         -> std::expected<PresentLoop::Presented, PresentTiming::Miss> override
     {
+        if (kind == PresentTiming::Kind::repaint && rejectOnce.exchange(false))
+            return std::unexpected(PresentTiming::Miss::busy);
         if (busy.load())
             return std::unexpected(PresentTiming::Miss::busy);
         (kind == PresentTiming::Kind::frame ? frames : repaints).fetch_add(1);
@@ -65,7 +68,7 @@ public:
     std::atomic<int> scenes{ 0 };
     int seenScenes = 0;
     std::atomic<int> repaints{ 0 };
-    std::atomic<bool> busy{ false };
+    std::atomic<bool> busy{ false }, rejectOnce{false};
     std::size_t copyEach = 0;
     std::function<void()> inside;
     std::vector<std::uint32_t> intervals;
@@ -305,4 +308,81 @@ TEST(frame_generation_pause_cancels_followup)
     loop.paused(true);
     std::this_thread::sleep_for(40ms);
     CHECK_EQ(target.repaints.load(), 0);
+}
+
+TEST(frame_generation_quick_pause_resume_discards_stale_followup)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    target.overlay = false;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    // Both transitions are serialized against the repaint thread.
+    loop.serialized([&] { loop.paused(true); loop.paused(false); });
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 0);
+    loop.frameReady();
+    CHECK(waitFor([&] { return target.repaints.load() == 1; }));
+}
+
+TEST(lsfg_repaint_cannot_steal_a_new_decode)
+{
+    CHECK(!akira::play::consumeDecode(true, true));
+    CHECK(akira::play::consumeDecode(true, false));
+    CHECK(akira::play::consumeDecode(false, true));
+}
+
+TEST(lsfg_cadence_favors_real_images_after_misses)
+{
+    using akira::play::useMidpoint;
+    CHECK(useMidpoint(false, false, 33333us));
+    CHECK(!useMidpoint(true, false, 33333us));
+    CHECK(!useMidpoint(false, true, 33333us));
+    CHECK(!useMidpoint(false, false, 12ms));
+    CHECK(!useMidpoint(false, false, 50ms));
+    CHECK(!useMidpoint(false, false, 66666us));
+    bool pending = false;
+    for (int i = 0; i < 60; ++i)
+    {
+        // Even with every repaint missed, no two synthetic outputs in a row.
+        const bool generated = useMidpoint(pending, false, 33333us);
+        CHECK_EQ(generated, i % 2 == 0);
+        pending = generated;
+    }
+}
+
+TEST(frame_generation_busy_new_decode_cancels_old_followup)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    target.busy.store(true);
+    loop.frameReady();
+    target.busy.store(false);
+    std::this_thread::sleep_for(40ms);
+    CHECK_EQ(target.repaints.load(), 0);
+}
+
+TEST(lsfg_original_retries_once_after_transient_busy)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    target.rejectOnce.store(true);
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    CHECK(waitFor([&] { return target.repaints.load() == 1; }));
+    CHECK_EQ(loop.totals().busy, 1u);
+}
+
+TEST(lsfg_original_retry_is_bounded)
+{
+    CountingTarget target;
+    target.interpolate = true;
+    PresentLoop loop(target, PresentLoop::Pacing{ .stallRepaint = 10s });
+    loop.frameReady();
+    target.busy.store(true);
+    CHECK(waitFor([&] { return loop.totals().busy >= 2; }));
+    std::this_thread::sleep_for(15ms);
+    CHECK_EQ(loop.totals().busy, 2u);
 }

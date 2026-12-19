@@ -68,6 +68,9 @@ private:
     PresentTiming timing;
     std::optional<std::uint32_t> appliedInterval;
     std::optional<Clock::time_point> followup;
+    bool retryOriginal = false;
+    std::uint64_t followupEpoch = 0;
+    std::atomic<std::uint64_t> pauseEpoch{0};
     std::optional<Clock::time_point> lastPresent;
     std::atomic<bool> held{ false };
     std::atomic<std::uint64_t> nudges{ 0 };

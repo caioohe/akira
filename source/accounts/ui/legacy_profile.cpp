@@ -11,6 +11,7 @@
 #include <arisa/components/vstack.hpp>
 #include <arisa/composition/visibility.hpp>
 #include <arisa/controls/text_field.hpp>
+#include <arisa/provider/text_input/text_input_traits.hpp>
 #include <arisa/structure/form.hpp>
 #include <arisa/structure/form_style.hpp>
 #include <arisa/structure/section.hpp>
@@ -26,6 +27,7 @@ namespace akira::accounts::ui {
 namespace components = ::arisa::components;
 namespace composition = ::arisa::composition;
 namespace controls = ::arisa::controls;
+namespace provider = ::arisa::provider;
 namespace structure = ::arisa::structure;
 namespace theme = ::arisa::theme;
 
@@ -53,6 +55,9 @@ auto LegacyProfile::body(composition::Context& context) const -> composition::El
             controls::TextField(strings->text("akira/profile_setup/account_id"), typedAccount,
                 controls::TextFieldOptions{ .prompt = strings->text("akira/profile_setup/account_id_placeholder") })
                 .labels_hidden()
+                .font(theme::Font::body.monospaced())
+                .keyboard_type(provider::KeyboardType::ascii_capable)
+                .autocorrection_disabled()
                 .id(composition::ElementKey{ "legacy.account" })),
         components::LabeledContent(strings->text("akira/profile_setup/name"),
             controls::TextField(strings->text("akira/profile_setup/name"), typedName,
@@ -61,8 +66,8 @@ auto LegacyProfile::body(composition::Context& context) const -> composition::El
                 .id(composition::ElementKey{ "legacy.name" }))))
                        .form_style(structure::FormStyle::cards())
                        .scroll_content_background(composition::Visibility::hidden));
-    if (view.legacyRejected)
-        rows.push_back(components::Text(strings->text("akira/pair/status_bad_payload"))
+    if (view.legacyRefusal)
+        rows.push_back(components::Text(strings->text(refusalKey(*view.legacyRefusal)))
                            .font(theme::Font::callout)
                            .foreground_style(theme::ColourRole::red)
                            .id(composition::ElementKey{ "legacy.error" }));
@@ -83,6 +88,17 @@ auto LegacyProfile::body(composition::Context& context) const -> composition::El
         .glass_panel(components::PanelRadius::large)
         .on_exit_command(strings->text("akira/common/back"), [held] { held->back(); })
         .id(composition::ElementKey{ "legacy" });
+}
+
+auto LegacyProfile::refusalKey(AccountDesk::LegacyRefusal refusal) -> std::string_view
+{
+    switch (refusal) {
+        case AccountDesk::LegacyRefusal::InvalidAccount: return "akira/pair/status_bad_payload";
+        case AccountDesk::LegacyRefusal::MissingName: return "akira/profile_setup/name_required";
+        case AccountDesk::LegacyRefusal::AccountInUse: return "akira/profile_setup/account_in_use";
+        case AccountDesk::LegacyRefusal::NameInUse: return "akira/profile_setup/name_in_use";
+    }
+    return "akira/pair/status_bad_payload";
 }
 
 }

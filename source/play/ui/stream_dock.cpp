@@ -81,7 +81,12 @@ auto StreamDock::panels() const -> std::vector<Panel>
 {
     std::vector<Panel> shown;
     if (picture && session.profile && *session.profile != StreamProfile::Cloud)
+    {
         shown.push_back(Panel::Stream);
+#ifdef AKIRA_LSFG
+        shown.push_back(Panel::Tuning);
+#endif
+    }
     if (picture && AKIRA_PLATFORM_OUNCE)
         shown.push_back(Panel::Colour);
     if (sound)
@@ -125,6 +130,7 @@ auto StreamDock::body(composition::Context& context) const -> composition::Eleme
     const auto stats = context.state(sampled, commands->diagnostics());
     const auto mode = context.state(overlay, session.diagnostics);
     const auto chosenTopic = context.state(topic);
+    const auto tuning = context.state(tuningKey, commands->tuning());
     const auto board = context.state(mappingShown);
     const settings::ui::ControlOptions::Values& pad = context.read(controlOptions->view());
     std::optional<settings::ui::PictureOptions::Values> look;
@@ -148,7 +154,7 @@ auto StreamDock::body(composition::Context& context) const -> composition::Eleme
             .on_exit_command(strings->text("akira/common/back"), resume)
             .id(composition::ElementKey{ "stream-dock" });
     return components::VStack(components::VStackOptions{ .spacing = theme::Space{ dockGap } },
-        panel(current, stats.get(), mode, chosenTopic, pad, board, look, heard), dock(chosen, shown))
+        panel(current, tuning, stats.get(), mode, chosenTopic, pad, board, look, heard), dock(chosen, shown))
         .padding(theme::Edge::bottom, theme::Space{ dockBottom })
         .on_exit_command(strings->text("akira/stream_menu/hint_resume"), resume)
         .task([stats, commands = commands] { return refresh(stats, commands); })
@@ -199,7 +205,7 @@ auto StreamDock::mappingPanel(composition::StateHandle<bool> board) const -> com
         .id(composition::ElementKey{ "stream-dock.mapping" });
 }
 
-auto StreamDock::panel(Panel shown, const DiagnosticsReport& report, composition::StateHandle<DiagnosticsAppearance> look,
+auto StreamDock::panel(Panel shown, TuningState tuning, const DiagnosticsReport& report, composition::StateHandle<DiagnosticsAppearance> look,
     composition::StateHandle<int> chosenTopic, const settings::ui::ControlOptions::Values& pad,
     composition::StateHandle<bool> board, const std::optional<settings::ui::PictureOptions::Values>& values,
     const std::optional<settings::ui::SoundOptions::Values>& heard) const -> composition::Element
@@ -212,7 +218,9 @@ auto StreamDock::panel(Panel shown, const DiagnosticsReport& report, composition
     else if (shown == Panel::Players && couch)
         content = PlayersPanel(*couch, *strings);
     else if (shown == Panel::Stream && values)
-        content = streamPanel(*values);
+        content = streamPanel(*values, tuning);
+    else if (shown == Panel::Tuning && values)
+        content = tuningPanel(tuning);
     else if (shown == Panel::Colour && values)
         content = colourPanel(values->colour);
     else if (shown == Panel::Sound && heard)
@@ -380,7 +388,7 @@ auto StreamDock::bitrateRow(StreamProfile profile, const PictureProfile& shown) 
         .id(composition::ElementKey{ "stream-dock.bitrate" });
 }
 
-auto StreamDock::streamPanel(const settings::ui::PictureOptions::Values& values) const -> composition::Element
+auto StreamDock::streamPanel(const settings::ui::PictureOptions::Values& values, TuningState tuning) const -> composition::Element
 {
     const StreamProfile which = session.profile.value_or(StreamProfile::Local);
     settings::ui::PictureOptions* edit = picture;
@@ -433,16 +441,81 @@ auto StreamDock::streamPanel(const settings::ui::PictureOptions::Values& values)
     rows.push_back(controls::Toggle(strings->text("akira/settings/rcas"),
         composition::Binding<bool>([rcas = values.rcas] { return rcas; }, [edit](bool value) { edit->setRcas(value); }))
                        .id(composition::ElementKey{ "stream-dock.rcas" }));
-    rows.push_back(components::Button(strings->text("akira/stream_menu/apply_reconnect"),
-        components::Image::SystemName{ "restart_alt" }, [commands = commands] { commands->restart(); })
-                       .font(theme::Font::headline)
-                       .button_style(components::ButtonStyle::glass_prominent())
-                       .control_size(components::ControlSize::large)
-                       .button_sizing(components::ButtonSizing::flexible)
-                       .id(composition::ElementKey{ "stream-dock.restart" }));
+    rows.push_back(restartButton(tuning));
     return components::VStack(components::VStackOptions{ .alignment = components::HorizontalAlignment::leading,
                                   .spacing = theme::Space{ panelSpacing } },
         std::move(rows));
+}
+
+auto StreamDock::restartButton(TuningState tuning) const -> composition::Element
+{
+    return components::Button(strings->text("akira/stream_menu/apply_reconnect"),
+        components::Image::SystemName{ "restart_alt" }, [sink = commands, tuning] {
+#ifdef AKIRA_LSFG
+            sink->applyTuning(tuning.get());
+#else
+            sink->restart();
+#endif
+        })
+        .font(theme::Font::headline)
+        .button_style(components::ButtonStyle::glass_prominent())
+        .control_size(components::ControlSize::large)
+        .button_sizing(components::ButtonSizing::flexible)
+        .id(composition::ElementKey{ "stream-dock.restart" });
+}
+
+auto StreamDock::tuningPanel(TuningState tuning) const -> composition::Element
+{
+    const auto option = [tuning, sink = commands]<class T>(T StreamTuning::*field, bool live) {
+        return composition::Binding<T>([tuning, field] { return tuning.get().*field; },
+            [tuning, field, sink, live](T value) {
+                auto next = tuning.get();
+                next.*field = value;
+                tuning.set(next);
+                if (live) sink->tuneLive(next);
+            });
+    };
+    const auto& draft = tuning.get();
+    std::vector<composition::Element> rows;
+    rows.push_back(controls::Toggle(strings->text("akira/settings/lsfg_enable"),
+        option(&StreamTuning::enabled, false)).id(composition::ElementKey{ "stream-dock.lsfg" }));
+    if (draft.enabled)
+    {
+        rows.push_back(controls::Toggle(strings->text("akira/settings/lsfg_performance"),
+            option(&StreamTuning::performance, false)).id(composition::ElementKey{ "stream-dock.performance" }));
+        rows.push_back(controls::Picker(strings->text("akira/settings/lsfg_flow"),
+            option(&StreamTuning::flow, false), [] {
+                return composition::Element(components::Group(components::Text("1/2").tag(2),
+                    components::Text("1/4").tag(4)));
+            }).picker_style(controls::PickerStyle::segmented()).id(composition::ElementKey{ "stream-dock.flow" }));
+        rows.push_back(controls::Toggle(strings->text("akira/settings/lsfg_hud_protection"),
+            option(&StreamTuning::hud, true)).id(composition::ElementKey{ "stream-dock.hud" }));
+        rows.push_back(labelled("akira/settings/lsfg_camera", controls::Picker("",
+            option(&StreamTuning::camera, true), [s = strings] {
+                return composition::Element(components::Group(
+                    components::Text(s->text("akira/stream_menu/opt_off")).tag(0),
+                    components::Text(s->text("akira/settings/rail_edge_left")).tag(1),
+                    components::Text(s->text("akira/settings/lsfg_center")).tag(2),
+                    components::Text(s->text("akira/settings/rail_edge_right")).tag(3),
+                    components::Text(s->text("akira/hosts/auto")).tag(4)));
+            }).picker_style(controls::PickerStyle::segmented()).labels_hidden()
+                .id(composition::ElementKey{ "stream-dock.camera" })));
+    }
+    rows.push_back(controls::Toggle("DualSenseFX bridge", option(&StreamTuning::bridge, false))
+        .id(composition::ElementKey{ "stream-dock.bridge" }));
+    if (draft.bridge)
+        rows.push_back(controls::Toggle(strings->text("akira/settings/fx_triggers"),
+            option(&StreamTuning::triggers, true)).id(composition::ElementKey{ "stream-dock.fx-triggers" }));
+    const auto& profile = picture->profile(session.profile.value_or(StreamProfile::Local));
+    const bool incompatible = draft.enabled &&
+        (profile.resolution() != VideoResolution::P720 || profile.fps() != VideoFps::Fps30);
+    rows.push_back(components::Text(strings->text(incompatible ? "akira/settings/lsfg_note"
+        : "akira/stream_menu/tuning_note")).font(theme::Font::caption));
+    rows.push_back(restartButton(tuning));
+    return components::ScrollView(components::VStack(components::VStackOptions{
+        .alignment = components::HorizontalAlignment::leading, .spacing = theme::Space{ 12.0F } },
+        std::move(rows)).frame({ .max_width = composition::infinity, .alignment = composition::Alignment::top_leading }))
+        .frame({ .height = diagnosticsHeight, .alignment = composition::Alignment::top_leading });
 }
 
 auto StreamDock::swipe(settings::ui::ControlOptions::Swipe direction, const char* key, bool enabled) const
@@ -677,6 +750,7 @@ auto StreamDock::title(Panel shown) const -> std::string
 {
     switch (shown)
     {
+        case Panel::Tuning: return "LSFG / FX";
         case Panel::Stream: return strings->text("akira/stream_menu/panel_stream");
         case Panel::Colour: return strings->text("akira/stream_menu/panel_colour");
         case Panel::Sound: return strings->text("akira/stream_menu/panel_sound");
@@ -692,6 +766,7 @@ auto StreamDock::symbol(Panel shown) -> std::string
 {
     switch (shown)
     {
+        case Panel::Tuning: return "gamepad";
         case Panel::Stream: return "tune";
         case Panel::Colour: return "palette";
         case Panel::Sound: return "volume_up";

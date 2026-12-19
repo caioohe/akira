@@ -1,5 +1,6 @@
 #ifdef AKIRA_LSFG
 #include "lsfg/native_lsfg.h"
+#include "play/lsfg_cadence.hpp"
 #endif
 #include "platform/video/deko3d/renderer.hpp"
 #include "log/log.hpp"
@@ -672,17 +673,68 @@ void Deko3dRenderer::cleanupFsr()
 void Deko3dRenderer::configureLsfg(int fps, int width, int height)
 {
     if (!m_stream.lsfgEnabled() || fps != 30 || width != 1280 || height != 720) return;
+    preparePerformance = m_stream.lsfgPerformance();
+    prepareDivisor = m_stream.flowDivisor();
+    prepareStarted = std::chrono::steady_clock::now();
+    preparingLsfg = true;
+    pollLsfg();
+}
+
+void Deko3dRenderer::pollLsfg()
+{
+    // Keep displaying decoded video during CPU-only cache preparation.
+    // GPU setup and publication stay serialized with the frame recorder.
     std::string error;
-    auto engine = NativeLsfg::prepare(m_stream.lsfgPerformance(), m_stream.flowDivisor(),
-        "sdmc:/switch/akira/lsfg/Lossless.dll", "sdmc:/switch/akira/lsfg", error);
-    if (!engine || !engine->initializeGpu(m_device, width, height, error)) {
-        log::warning("LSFG: {}", error);
+    std::unique_ptr<NativeLsfg> engine;
+    if (!NativeLsfg::poll(preparePerformance, prepareDivisor, engine, error)) {
+        if (std::chrono::steady_clock::now() - prepareStarted >= std::chrono::seconds(60)) {
+            log::warning("[LSFG] preparation took over 60s, keeping native video for this session");
+            preparingLsfg = false;
+        }
+        return;
+    }
+    preparingLsfg = false;
+    if (engine) log::info("[LSFG] shaders ready, initializing GPU");
+    if (!engine || !engine->initializeGpu(m_device, 1280, 720, error)) {
+        log::warning("[LSFG] {}. Performance={} flow=1/{}", error, preparePerformance, prepareDivisor);
+        if (!preparePerformance || prepareDivisor != 4) {
+            preparePerformance = true;
+            prepareDivisor = 4;
+            prepareStarted = std::chrono::steady_clock::now();
+            preparingLsfg = true;
+            log::warning("[LSFG] falling back to Performance 1/4 for this session");
+        }
         return;
     }
     lsfgQueue = dk::QueueMaker{m_device}
         .setFlags(DkQueueFlags_Graphics | DkQueueFlags_Compute | DkQueueFlags_DisableZcull)
         .setCommandMemorySize(0x100000).setPerWarpScratchMemorySize(0x10000).create();
-    if (lsfgQueue) lsfg = std::move(engine);
+    if (!lsfgQueue) log::warning("[LSFG] queue unavailable, keeping native video");
+    if (lsfgQueue)
+    {
+        // Immutable, aligned presets allow live switching without overwriting
+        // a uniform that may still be read by an earlier GPU submission.
+        constexpr std::array<float, 5> centers{ -1.0f, 0.36f, 0.50f, 0.64f, -1.0f };
+        auto modes = reserve(GpuBuffer::Kind::data, 10 * DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT);
+        m_hud_shader = loadShader(m_shaders->load(StaticShader::LsfgHudFragment));
+        if (modes && m_hud_shader && engine->initializeHudProtection())
+        {
+            m_protection_modes = std::move(*modes);
+            for (unsigned i = 0; i < 10; ++i)
+            {
+                const std::array<float, 4> params{ centers[i % 5], i >= 5 ? 1.0f : 0.0f, i % 5 == 4 ? 1.0f : 0.0f, 0.0f };
+                std::memcpy(m_protection_modes.cpuBytes().data() + i * DK_UNIFORM_BUF_ALIGNMENT,
+                    params.data(), sizeof(params));
+            }
+        }
+        else
+        {
+            log::warning("LSFG protection unavailable; using normal LSFG");
+            m_hud_shader.reset();
+        }
+        lsfg = std::move(engine);
+        log::info("[LSFG] GPU ready");
+    }
 }
 #endif
 
@@ -745,6 +797,12 @@ void Deko3dRenderer::recordPresentedFrame()
         log::info("Deko3dRenderer: {} frames presented, 0 copied on the CPU, {} decoder surfaces mapped, {} rebinds in {} ms",
             m_render_frame_count, m_frame_mappings.size(), m_bound_mappings, elapsed);
         m_render_frame_count = 0;
+#ifdef AKIRA_LSFG
+        if (lsfg || preparingLsfg)
+            log::info("[LSFG] preparing={} generated={} originals={} direct={} missed_originals={}",
+                preparingLsfg, midpoints, followups, bypassed, missedOriginals);
+        midpoints = followups = bypassed = missedOriginals = 0;
+#endif
         m_bound_mappings = 0;
         m_render_fps_start = now;
     }
@@ -756,6 +814,9 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
         return;
 
     std::optional<VideoFrame> arriving;
+#ifdef AKIRA_LSFG
+    if (play::consumeDecode((preparingLsfg || lsfg) && !lsfgFailed, frame.isRepaint()))
+#endif
     {
         std::lock_guard lock(m_frame_ring_mutex);
         arriving = std::move(m_current_frame);
@@ -787,10 +848,12 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
     writeColourUniform();
 
 #ifdef AKIRA_LSFG
+    if (preparingLsfg && arriving && !m_paused.load() && m_frame_width == 1280 && m_frame_height == 720)
+        pollLsfg();
     const bool generating = lsfg && !lsfgFailed && m_frame_width == 1280 && m_frame_height == 720;
     const bool fresh = arriving.has_value();
     if (!generating) resetHistory.store(true);
-    if (!generating && m_fsr_pending)
+    if (!generating && !preparingLsfg && m_fsr_pending)
 #else
     if (m_fsr_pending)
 #endif
@@ -831,6 +894,7 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
     };
     if (generating && !fresh && pendingImage && !resetHistory.load())
     {
+        ++followups;
         blit(*pendingImage);
         pendingImage = nullptr;
         recordPresentedFrame();
@@ -838,9 +902,13 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
     }
     if (generating && fresh && !m_paused.load())
     {
-        pendingImage = nullptr;
         const auto now = std::chrono::steady_clock::now();
-        if (resetHistory.exchange(false) || now - lastSample > std::chrono::milliseconds(65))
+        const bool reset = resetHistory.exchange(false);
+        const auto gap = now - lastSample;
+        if (pendingImage) ++missedOriginals;
+        const bool interpolate = play::useMidpoint(pendingImage != nullptr, reset, gap);
+        pendingImage = nullptr;
+        if (reset || gap >= std::chrono::milliseconds(50))
             lsfg->reset();
         lastSample = now;
         auto commands = frame.buffer();
@@ -852,13 +920,35 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
         const dk::Image* generated{};
         const dk::Image* original{};
         std::string error;
-        const bool ok = lsfg->record(commands, generated, original, error);
+        const bool ok = lsfg->record(commands, interpolate, generated, original, error);
         frame.restoreTarget();
         if (ok)
         {
+            if (generated) ++midpoints; else ++bypassed;
             originalPending = generated != nullptr;
             pendingImage = generated ? original : nullptr;
-            blit(generated ? *generated : *original);
+            // Only interpolated frames need repair. The real-frame followup
+            // remains the original blit, and the local overlay is drawn later.
+            const int mode = m_stream.lsfgCameraZone() + (m_stream.lsfgHudProtection() ? 5 : 0);
+            if (generated && mode && m_hud_shader && lsfg->bindHudTextures(commands, original))
+            {
+                commands.bindRasterizerState(dk::RasterizerState{}.setCullMode(DkFace_None));
+                commands.bindDepthStencilState(dk::DepthStencilState{}
+                    .setDepthTestEnable(false).setDepthWriteEnable(false).setStencilTestEnable(false));
+                commands.bindColorState(dk::ColorState{});
+                commands.bindColorWriteState(dk::ColorWriteState{});
+                commands.bindShaders(DkStageFlag_GraphicsMask, {m_vertex_shader->get(), m_hud_shader->get()});
+                commands.bindUniformBuffer(DkStage_Fragment, 0,
+                    m_protection_modes.gpuAddress() + mode * DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT);
+                commands.bindVtxBuffer(0, m_vertex_buffer.gpuAddress(), m_vertex_buffer.size());
+                commands.bindVtxAttribState(VertexAttribState);
+                commands.bindVtxBufferState(VertexBufferState);
+                commands.draw(DkPrimitive_Quads, QuadVertexData.size(), 1, 0, 0);
+                commands.barrier(DkBarrier_Full, DkInvalidateFlags_Image);
+                frame.restoreTarget();
+            }
+            else
+                blit(generated ? *generated : *original);
             recordPresentedFrame();
             return;
         }
@@ -1014,6 +1104,14 @@ void Deko3dRenderer::cleanup()
 
 #ifdef AKIRA_LSFG
     if (lsfgQueue) lsfgQueue.waitIdle();
+    pendingImage = nullptr;
+    originalPending = false;
+    preparingLsfg = false;
+    lsfgFailed = false;
+    resetHistory.store(true);
+    lastSample = {};
+    m_protection_modes = {};
+    m_hud_shader.reset();
     lsfg.reset();
     lsfgQueue = nullptr;
 #endif

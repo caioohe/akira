@@ -148,6 +148,7 @@ void App::buildScreens()
     Services& services = graph->services();
     CrashReport::stage("arisa settings screens");
     chooseLanguage();
+    services.trophies.preferLanguage(strings->language());
     if (application->appearance() && ThemePacks::migrate(*application->appearance(), services.appSettings))
         services.store.save();
     help.emplace(helpDirectory, strings->language());
@@ -469,6 +470,7 @@ int App::run()
     settingsModel.reset();
     tunnelControl.reset();
     nat.reset();
+    upkeep.reset();
     graph->shutDown();
     return ran ? EXIT_SUCCESS : EXIT_FAILURE;
 }
