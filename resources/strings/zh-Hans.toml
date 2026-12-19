@@ -1366,4 +1366,8 @@
 "akira/settings/lsfg_performance" = "性能模式"
 "akira/settings/lsfg_flow" = "运动估计分辨率"
 "akira/settings/lsfg_hud_protection" = "HUD 保护（实验性）"
+"akira/settings/lsfg_camera" = "第三人称 · 角色位置"
+"akira/settings/lsfg_center" = "中间"
+"akira/settings/fx_triggers" = "DualSenseFX 自适应扳机"
+"akira/stream_menu/tuning_note" = "HUD、位置和扳机在恢复时生效。其他设置需要应用并重新连接。"
 "akira/settings/lsfg_note" = "需要 720p / 30 FPS 串流。重新连接后应用更改。"

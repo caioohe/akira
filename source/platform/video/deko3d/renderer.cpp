@@ -1,5 +1,6 @@
 #ifdef AKIRA_LSFG
 #include "lsfg/native_lsfg.h"
+#include "play/lsfg_cadence.hpp"
 #endif
 #include "platform/video/deko3d/renderer.hpp"
 #include "log/log.hpp"
@@ -684,14 +685,25 @@ void Deko3dRenderer::configureLsfg(int fps, int width, int height)
         .setCommandMemorySize(0x100000).setPerWarpScratchMemorySize(0x10000).create();
     if (lsfgQueue)
     {
-        if (m_stream.lsfgHudProtection())
+        // Immutable, aligned presets allow live switching without overwriting
+        // a uniform that may still be read by an earlier GPU submission.
+        constexpr std::array<float, 4> centers{ -1.0f, 0.36f, 0.50f, 0.64f };
+        auto modes = reserve(GpuBuffer::Kind::data, 8 * DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT);
+        m_hud_shader = loadShader(m_shaders->load(StaticShader::LsfgHudFragment));
+        if (modes && m_hud_shader && engine->initializeHudProtection())
         {
-            m_hud_shader = loadShader(m_shaders->load(StaticShader::LsfgHudFragment));
-            if (!m_hud_shader || !engine->initializeHudProtection())
+            m_protection_modes = std::move(*modes);
+            for (unsigned i = 0; i < 8; ++i)
             {
-                log::warning("LSFG HUD protection unavailable; using normal LSFG");
-                m_hud_shader.reset();
+                const std::array<float, 4> params{ centers[i % 4], i >= 4 ? 1.0f : 0.0f, 0.0f, 0.0f };
+                std::memcpy(m_protection_modes.cpuBytes().data() + i * DK_UNIFORM_BUF_ALIGNMENT,
+                    params.data(), sizeof(params));
             }
+        }
+        else
+        {
+            log::warning("LSFG protection unavailable; using normal LSFG");
+            m_hud_shader.reset();
         }
         lsfg = std::move(engine);
     }
@@ -768,6 +780,9 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
         return;
 
     std::optional<VideoFrame> arriving;
+#ifdef AKIRA_LSFG
+    if (play::consumeDecode(lsfg && !lsfgFailed, frame.isRepaint()))
+#endif
     {
         std::lock_guard lock(m_frame_ring_mutex);
         arriving = std::move(m_current_frame);
@@ -850,9 +865,12 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
     }
     if (generating && fresh && !m_paused.load())
     {
-        pendingImage = nullptr;
         const auto now = std::chrono::steady_clock::now();
-        if (resetHistory.exchange(false) || now - lastSample > std::chrono::milliseconds(65))
+        const bool reset = resetHistory.exchange(false);
+        const auto gap = now - lastSample;
+        const bool interpolate = play::useMidpoint(pendingImage != nullptr, reset, gap);
+        pendingImage = nullptr;
+        if (reset || gap >= std::chrono::milliseconds(50))
             lsfg->reset();
         lastSample = now;
         auto commands = frame.buffer();
@@ -868,11 +886,16 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
         frame.restoreTarget();
         if (ok)
         {
+            // Keep compute history in sync, but never chain midpoints after
+            // a lost original. Display the latest real image immediately.
+            if (!interpolate)
+                generated = nullptr;
             originalPending = generated != nullptr;
             pendingImage = generated ? original : nullptr;
             // Only interpolated frames need repair. The real-frame followup
             // remains the original blit, and the local overlay is drawn later.
-            if (generated && m_hud_shader && lsfg->bindHudTextures(commands, original))
+            const int mode = m_stream.lsfgCameraZone() + (m_stream.lsfgHudProtection() ? 4 : 0);
+            if (generated && mode && m_hud_shader && lsfg->bindHudTextures(commands, original))
             {
                 commands.bindRasterizerState(dk::RasterizerState{}.setCullMode(DkFace_None));
                 commands.bindDepthStencilState(dk::DepthStencilState{}
@@ -880,6 +903,8 @@ void Deko3dRenderer::renderVideo(FrameRecorder& frame)
                 commands.bindColorState(dk::ColorState{});
                 commands.bindColorWriteState(dk::ColorWriteState{});
                 commands.bindShaders(DkStageFlag_GraphicsMask, {m_vertex_shader->get(), m_hud_shader->get()});
+                commands.bindUniformBuffer(DkStage_Fragment, 0,
+                    m_protection_modes.gpuAddress() + mode * DK_UNIFORM_BUF_ALIGNMENT, DK_UNIFORM_BUF_ALIGNMENT);
                 commands.bindVtxBuffer(0, m_vertex_buffer.gpuAddress(), m_vertex_buffer.size());
                 commands.bindVtxAttribState(VertexAttribState);
                 commands.bindVtxBufferState(VertexBufferState);
@@ -1049,6 +1074,7 @@ void Deko3dRenderer::cleanup()
     lsfgFailed = false;
     resetHistory.store(true);
     lastSample = {};
+    m_protection_modes = {};
     m_hud_shader.reset();
     lsfg.reset();
     lsfgQueue = nullptr;

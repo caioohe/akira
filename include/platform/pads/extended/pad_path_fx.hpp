@@ -25,6 +25,7 @@ private:
     fx::Input input{};
     bool valid=false, attempted=false;
     bool effectsPending=false, triggersOff=false;
+    bool userDisabled=false;
     fx::Effects requestedEffects{};
     uint64_t nextEffectsMs=0;
     bool feedbackPaused=false;

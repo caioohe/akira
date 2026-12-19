@@ -65,6 +65,8 @@ auto ControlsSection::body(composition::Context& context) const -> composition::
             rows.note("Map HOME, Capture and the Akira menu in Button Mapping. System buttons require full application mode. Changes apply on reconnect.", false),
             rows.toggle("DualSenseFX bridge", "", [&config] { return config.dualsenseFx(); },
                 [&config](bool v) { config.setDualsenseFx(v); }),
+            rows.toggle(rows.text("akira/settings/fx_triggers"), "", [&config] { return config.fxTriggers(); },
+                [&config](bool v) { config.setFxTriggers(v); }),
             rows.link(rows.text("akira/settings/button_mapping"), rows.text("akira/common/configure"),
                 "settings/buttonMapping", [edit] { edit->open(SettingsModel::Detail::Mapping); })),
         rows.section(rows.text("akira/settings/connected_controllers"), std::move(pads)))

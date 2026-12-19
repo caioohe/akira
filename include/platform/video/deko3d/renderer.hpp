@@ -70,6 +70,7 @@ private:
 #ifdef AKIRA_LSFG
     std::unique_ptr<NativeLsfg> lsfg;
     std::optional<Shader> m_hud_shader;
+    GpuBuffer m_protection_modes;
     dk::UniqueQueue lsfgQueue;
     const dk::Image* pendingImage = nullptr;
     bool originalPending = false, lsfgFailed = false;

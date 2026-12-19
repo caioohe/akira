@@ -112,7 +112,15 @@ def get(img, x, y):
     return tuple(img[pos:pos + 4])
 
 
-def render(current, previous, generated):
+ubo = U()
+bind(gl, "glGenBuffers", None, I, P)(1, C.byref(ubo))
+bind(gl, "glBindBuffer", None, U, U)(0x8A11, ubo)
+bind(gl, "glBindBufferBase", None, U, U, U)(0x8A11, 0, ubo)
+set_mode = bind(gl, "glBufferData", None, U, C.c_ssize_t, P, U)
+
+
+def render(current, previous, generated, center=-1, hud=True):
+    set_mode(0x8A11, 16, (F * 4)(center, float(hud), 0, 0), 0x88E4)
     for i, img in enumerate((current, previous, generated)):
         active(0x84C0 + i)
         bind_texture(0x0DE1, tex[i])
@@ -126,6 +134,30 @@ def render(current, previous, generated):
     return bytes(out)
 
 
+# A moving dot crosses beside a stationary line. The correct intermediate
+# position differs from both endpoints; an edge alone cannot identify a HUD.
+cur, prev, gen = image(20), image(20), image(20)
+for img in (cur, prev, gen):
+    for y in range(H):
+        put(img, 7, y, 240)
+put(prev, 8, 3, 240)
+put(cur, 8, 13, 240)
+put(gen, 8, 8, 240)
+crossing = render(cur, prev, gen)
+print("Moving dot at midpoint, expected 240, got", get(crossing, 8, 8)[0])
+assert crossing == bytes(gen)
+print("PASS: foreground crossing a stable contour")
+
+# Periodic scrolling stripes can coincide at the endpoints but invert at
+# the midpoint. A replacement would put the old phase back on screen.
+cur, prev, gen = image(20), image(20), image(20)
+for y in range(H):
+    for x in range(W):
+        put(cur if x % 2 else gen, x, y, 240)
+prev = cur[:]
+assert render(cur, prev, gen) == bytes(gen)
+print("PASS: scrolling stripe phase preserved")
+
 # A stable single-pixel glyph edge and a ghost on the adjacent dark pixel.
 cur = image(20)
 for y in range(3, 13):
@@ -135,10 +167,10 @@ for y in range(3, 13):
     put(gen, 8, y, 130)
     put(gen, 9, y, 130)
 out = render(cur, prev, gen)
-assert get(out, 8, 8) == pixel(240), get(out, 8, 8)
-assert get(out, 9, 8) == pixel(20), get(out, 9, 8)
-assert out == bytes(cur)
-print("PASS: stable glyph blur and adjacent halo removed")
+assert get(out, 8, 8) == pixel(162), get(out, 8, 8)
+assert get(out, 9, 8) == pixel(98), get(out, 9, 8)
+assert all(abs(a-b) <= 32 for a,b in zip(out, gen))
+print("PASS: stable glyph blur and adjacent halo reduced with bounded correction")
 
 # Stable but uniform background must not erase a real moving object midpoint.
 cur, prev, gen = image(20), image(20), image(20)
@@ -163,7 +195,10 @@ cur, prev, gen = image(20), image(22), image(21)
 put(cur, 8, 8, (20, 220, 30))
 put(prev, 8, 8, (22, 218, 31))
 put(gen, 8, 8, (20, 140, 30))
-assert get(render(cur, prev, gen), 8, 8) == pixel((20, 220, 30))
+assert render(cur, prev, gen) == bytes(gen)  # one-sided change
+put(gen, 9, 8, (21, 100, 25))
+color = render(cur, prev, gen)
+assert 140 < get(color, 8, 8)[1] <= 172 and 68 <= get(color, 9, 8)[1] < 100
 print("PASS: colored glyph protected despite compression-size noise")
 
 # Interpolation already agrees closely; preserve its exact values.
@@ -183,8 +218,13 @@ cur, prev, gen = image(20), image(20), image(20)
 for img in (cur, prev):
     put(img, 0, 0, 240)
 put(gen, 0, 0, 100)
-assert render(cur, prev, gen) == bytes(cur)
-print("PASS: border glyph restored")
+assert render(cur, prev, gen) == bytes(gen)
+put(gen, 0, 0, 130)
+put(gen, 1, 0, 130)
+border = render(cur, prev, gen)
+assert get(border, 0, 0) == pixel(162) and get(border, 1, 0) == pixel(98)
+assert get(border, W-1, 0) == pixel(20)
+print("PASS: border glyph repair without wrap-around")
 
 # Translucent/animated UI can change with the background and is intentionally
 # not force-restored; prevents stale text and obvious freezing.
@@ -193,6 +233,23 @@ for img, value in ((cur, 180), (prev, 230), (gen, 205)):
     put(img, 8, 8, value)
 assert render(cur, prev, gen) == bytes(gen)
 print("PASS: unstable translucent UI left to LSFG")
+
+# Simulate a head erased by interpolation while the background pans.
+for hud in (False, True):
+    for center in (0.36, 0.50, 0.64):
+        cur, prev, gen = image(175), image(90), image(140)
+        x = int(center * W)
+        for y in range(6, 10):
+            put(cur, x, y, (35, 26, 15))
+            put(prev, x - 1, y, (36, 24, 13))
+        unprotected = render(cur, prev, gen, -1, hud)
+        assert get(unprotected, x, 8) == pixel(140)
+        protected = render(cur, prev, gen, center, hud)
+        for y in range(6, 10):
+            assert get(protected, x, y) == get(cur, x, y)
+        assert get(protected, 0, 8) == get(gen, 0, 8)
+        assert get(protected, W-1, 8) == get(gen, W-1, 8)
+        print("PASS: synthetic silhouette restored, HUD", hud, "anchor", center)
 
 make_current(display, None, None, None)
 bind(egl, "eglDestroyContext", U, P, P)(display, context)

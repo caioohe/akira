@@ -19,6 +19,7 @@ public:
     virtual ~FrameRecorder() = default;
 
 #ifdef AKIRA_LSFG
+    virtual bool isRepaint() const { return false; }
     virtual auto buffer() -> dk::CmdBuf = 0;
     virtual void restoreTarget() = 0;
 #endif

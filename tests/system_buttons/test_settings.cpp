@@ -16,6 +16,9 @@ int main() {
     using akira::settings::SettingsStore;
     SettingsStore empty("unused");
     ControllerSettings first(empty);
+    assert(first.fxTriggers() && !first.dualsenseFx());
+    first.setDualsenseFx(true);
+    first.setFxTriggers(false);
     ButtonBoard editor(first);
     assert(editor.mapping(remapKey(RemapTarget::Ps)) == std::vector<uint64_t>{bits(SwitchButton::Home)});
     assert(editor.mapping(remapKey(RemapTarget::Share)) == std::vector<uint64_t>{bits(SwitchButton::Minus)});
@@ -31,6 +34,7 @@ int main() {
     fixture=saved;
     SettingsStore stored("unused");
     ControllerSettings loaded(stored);
+    assert(loaded.dualsenseFx() && !loaded.fxTriggers());
     assert(loaded.buttonMapping()==first.buttonMapping());
     ButtonBoard edited(loaded);
     edited.resetAll();

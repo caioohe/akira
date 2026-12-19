@@ -8,6 +8,17 @@
 
 namespace akira::play::ui {
 
+struct StreamTuning {
+    bool enabled = false;
+    bool performance = true;
+    int flow = 4;
+    bool hud = false;
+    int camera = 0;
+    bool bridge = false;
+    bool triggers = true;
+    friend bool operator==(const StreamTuning&, const StreamTuning&) = default;
+};
+
 class StreamCommands {
 public:
     virtual ~StreamCommands() = default;
@@ -15,6 +26,9 @@ public:
     virtual void cancel() = 0;
     virtual void reconnect() = 0;
     virtual void restart() = 0;
+    virtual auto tuning() const -> StreamTuning { return {}; }
+    virtual void tuneLive(StreamTuning) {}
+    virtual void applyTuning(StreamTuning) { restart(); }
     virtual void resume() = 0;
     virtual void leave(bool rest) = 0;
     virtual void goHome() = 0;

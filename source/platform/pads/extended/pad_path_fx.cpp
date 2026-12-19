@@ -23,9 +23,11 @@ bool DualsenseFxPath::poll() {
     valid=client.read(input);
     if(!valid) client.close();
     const uint64_t now=armTicksToNs(armGetSystemTick())/1000000;
+    const bool disabled = !m_controllers.fxTriggers();
+    if (disabled != userDisabled) { userDisabled = disabled; effectsPending = true; }
     if(valid && effectsPending && now>=nextEffectsMs) {
         fx::Effects value=requestedEffects;
-        if(triggersOff) { value={}; value.left[0]=value.right[0]=0x05; }
+        if(triggersOff || disabled) { value={}; value.left[0]=value.right[0]=0x05; }
         if(!client.effects(value)) valid=false;
         effectsPending=false;
         nextEffectsMs=now+33;

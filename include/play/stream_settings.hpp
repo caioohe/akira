@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <string_view>
 
@@ -87,6 +88,8 @@ public:
     void setLsfgPerformance(bool v) { performance = v; }
     bool lsfgHudProtection() const { return hudProtection; }
     void setLsfgHudProtection(bool v) { hudProtection = v; }
+    int lsfgCameraZone() const { return cameraZone.load(); }
+    void setLsfgCameraZone(int v) { cameraZone.store(v >= 0 && v <= 3 ? v : 0); }
     int flowDivisor() const { return flow; }
     void setFlowDivisor(int v) { flow = v == 2 ? 2 : 4; }
     bool ditheringEnabled() const { return dithering; }
@@ -113,7 +116,9 @@ public:
     void setRequestIdrOnFecFailure(bool enabled) { idrOnFecFailure = enabled; }
 
 private:
-    bool lsfg = false, performance = true, hudProtection = false;
+    bool lsfg = false, performance = true;
+    std::atomic<bool> hudProtection{false};
+    std::atomic<int> cameraZone{0};
     int flow = 4;
     struct Video {
         VideoResolution resolution;

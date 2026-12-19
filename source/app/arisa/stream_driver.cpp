@@ -704,6 +704,34 @@ void StreamDriver::reconnect()
     open(*found->second, libchiaking::play::ConsoleHandover::just_left);
 }
 
+auto StreamDriver::tuning() const -> play::ui::StreamTuning
+{
+    return { .enabled = services.stream.lsfgEnabled(),
+        .performance = services.stream.lsfgPerformance(), .flow = services.stream.flowDivisor(),
+        .hud = services.stream.lsfgHudProtection(), .camera = services.stream.lsfgCameraZone(),
+        .bridge = services.controllers.dualsenseFx(), .triggers = services.controllers.fxTriggers() };
+}
+
+void StreamDriver::tuneLive(play::ui::StreamTuning options)
+{
+    services.stream.setLsfgHudProtection(options.hud);
+    services.stream.setLsfgCameraZone(options.camera);
+    services.controllers.setFxTriggers(options.triggers);
+    services.store.save();
+}
+
+void StreamDriver::applyTuning(play::ui::StreamTuning options)
+{
+    if (!connection || !host || host->isCloud())
+        return;
+    services.stream.setLsfgEnabled(options.enabled);
+    services.stream.setLsfgPerformance(options.performance);
+    services.stream.setFlowDivisor(options.flow);
+    services.controllers.setDualsenseFx(options.bridge);
+    tuneLive(options);
+    restart();
+}
+
 void StreamDriver::restart()
 {
     if (!connection || !host || host->isCloud())

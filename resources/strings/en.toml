@@ -1362,4 +1362,8 @@
 "akira/settings/lsfg_performance" = "Performance mode"
 "akira/settings/lsfg_flow" = "Motion estimation resolution"
 "akira/settings/lsfg_hud_protection" = "HUD protection (experimental)"
+"akira/settings/lsfg_camera" = "Third person · character position"
+"akira/settings/lsfg_center" = "Center"
+"akira/settings/fx_triggers" = "DualSenseFX adaptive triggers"
+"akira/stream_menu/tuning_note" = "HUD, position and triggers update on resume. Apply and reconnect for all other changes."
 "akira/settings/lsfg_note" = "Requires a 720p / 30 FPS stream. Changes apply on reconnect."

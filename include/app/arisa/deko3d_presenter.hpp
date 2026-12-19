@@ -77,6 +77,8 @@ private:
         Recorder(const Deko3dHost& host, dk::CmdBuf commands, const Gpu::FrameTarget& frame);
 
 #ifdef AKIRA_LSFG
+        bool repaint = false;
+        bool isRepaint() const override { return repaint; }
         auto buffer() -> dk::CmdBuf override { return commands; }
         void restoreTarget() override;
 #endif

@@ -12,6 +12,7 @@
 #include "play/audio_gain.hpp"
 #include "play/colour_adjustments.hpp"
 #include "play/volume.hpp"
+#include "play/lsfg_cadence.hpp"
 #include "play/present_loop.hpp"
 #include "play/present_timing.hpp"
 
@@ -320,6 +321,32 @@ TEST(frame_generation_quick_pause_resume_discards_stale_followup)
     CHECK_EQ(target.repaints.load(), 0);
     loop.frameReady();
     CHECK(waitFor([&] { return target.repaints.load() == 1; }));
+}
+
+TEST(lsfg_repaint_cannot_steal_a_new_decode)
+{
+    CHECK(!akira::play::consumeDecode(true, true));
+    CHECK(akira::play::consumeDecode(true, false));
+    CHECK(akira::play::consumeDecode(false, true));
+}
+
+TEST(lsfg_cadence_favors_real_images_after_misses)
+{
+    using akira::play::useMidpoint;
+    CHECK(useMidpoint(false, false, 33333us));
+    CHECK(!useMidpoint(true, false, 33333us));
+    CHECK(!useMidpoint(false, true, 33333us));
+    CHECK(!useMidpoint(false, false, 12ms));
+    CHECK(!useMidpoint(false, false, 50ms));
+    CHECK(!useMidpoint(false, false, 66666us));
+    bool pending = false;
+    for (int i = 0; i < 60; ++i)
+    {
+        // Even with every repaint missed, no two synthetic outputs in a row.
+        const bool generated = useMidpoint(pending, false, 33333us);
+        CHECK_EQ(generated, i % 2 == 0);
+        pending = generated;
+    }
 }
 
 TEST(frame_generation_busy_new_decode_cancels_old_followup)

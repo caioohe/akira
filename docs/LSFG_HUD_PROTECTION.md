@@ -12,7 +12,30 @@ The previous optimization (prepared descriptor bindings and pacing recovery)
 does not change the generated pixels. Higher motion-estimation resolution may
 help but cannot guarantee separation of screen-space UI from moving scenery.
 
-## Proposed repair
+## In-stream adjustments and cadence recovery
+
+Capture → LSFG / FX is available for console streams. With LSFG active,
+the HUD and third-person position changes take effect on resume. Adaptive
+trigger effects can also be disabled independently of analog input on the FX
+backend. Generation, Performance, flow and bridge edits are staged until
+Apply and reconnect. Closing without applying discards those staged edits.
+720p30 is still required and the profile is never changed automatically.
+
+A repaint can race with the next decoded frame. It must leave that new frame
+for its own presentation callback. When a real followup is still outstanding,
+a burst arrives within 16.667 ms, or a gap reaches 50 ms, favor the latest
+real image over another interpolated output. This can reduce the displayed
+frame rate during jitter. Timing is based on local arrival, not source PTS.
+
+The optional third-person setting uses the current real image in an ellipse
+at 36%, 50% or 64% of the width and 49% of the height. Inside it, motion
+is limited to source cadence. A feathered ring blends into the generated
+background. This does not track the character and can affect scenery or
+look uneven if the camera changes. Off by default. Test panning in third
+person with the same stream, comparing Off / Center / Left, with HUD off
+first. Check fast camera motion and pause/resume as well as menu use.
+
+## HUD repair
 
 An optional fragment shader replaces the existing generated-frame blit only:
 
@@ -21,10 +44,10 @@ An optional fragment shader replaces the existing generated-frame blit only:
   include colored text.
 - Require the generated pixel to disagree with **both** originals (5 to 22
   levels) and look for a contrast edge confirmed in both real images by
-  testing up to four adjacent pixels. Smoothly blend toward the current
-  real pixel only when these independent tests agree.
+  testing up to four adjacent pixels. Require reciprocal color leakage across the
+  edge. Blend toward the mean real color, capped at 50% and 32 RGB levels.
 - Uniform backgrounds, large source changes, and near-identical generated
-  pixels remain untouched. No hard-coded HUD location, OCR, CPU readback,
+  pixels remain untouched. No OCR, CPU readback,
   extra video image, extra frame buffering, change to LSFG DLL or change
   to the original-frame path.
 - Build a separate three-image/one-sampler descriptor set once per session.
@@ -45,7 +68,7 @@ that covers non-stationary pixels may remain. No claim of full removal.
 ## Cost and validation
 
 It replaces a copy/blit with a full-screen draw for generated frames only.
-Three base texture reads per pixel, up to eight conditional neighbor reads.
+Two base reads for third-person only. HUD uses three base reads and up to twelve conditional neighbor reads.
 No extra full-size render target, but GPU cost, texture cache behavior and
 frame cadence on Tegra X1 are unknown. The shader is compiled at configure
 time by the Switch builder's UAM as an additional syntax/backend smoke check.
@@ -54,7 +77,7 @@ Run `python3 tests/lsfg/test_hud_protection.py` on Linux with Mesa EGL/GL
 (llvmpipe). It compiles and executes the actual GLSL against constructed
 real/generated frames and checks glyph/halo recovery, motion, colored text,
 compression-sized changes, negligible differences, cuts, screen borders
-and unstable translucent UI. The synthetic generated inputs are NOT LSFG
+unstable translucent UI, moving foreground beside a line, phase-inverted stripes and synthetic silhouette dropout at all three camera anchors. The synthetic generated inputs are NOT LSFG
 output: the test demonstrates behavior, not measured game-quality gains.
 
 Physical A/B test on Switch OLED:

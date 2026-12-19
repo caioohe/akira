@@ -48,6 +48,7 @@ void StreamSettings::read(const toml::table& config)
     lsfg = picture["lsfg_enabled"].value_or(false);
     performance = picture["lsfg_performance"].value_or(true);
     hudProtection = picture["lsfg_hud_protection"].value_or(false);
+    setLsfgCameraZone(picture["lsfg_camera_zone"].value_or(0));
     setFlowDivisor(picture["lsfg_flow_divisor"].value_or(4));
     if (auto val = picture["dithering_enabled"].value<bool>())
         dithering = *val;
@@ -103,7 +104,8 @@ void StreamSettings::write(toml::table& config) const
     toml::table picture;
     if (lsfg) picture.insert("lsfg_enabled", true);
     if (!performance) picture.insert("lsfg_performance", false);
-    if (hudProtection) picture.insert("lsfg_hud_protection", true);
+    if (lsfgHudProtection()) picture.insert("lsfg_hud_protection", true);
+    if (const int zone = lsfgCameraZone()) picture.insert("lsfg_camera_zone", zone);
     if (flow != 4) picture.insert("lsfg_flow_divisor", flow);
     picture.insert("dithering_enabled", dithering);
     picture.insert("dithering_strength", static_cast<double>(ditherStrength));
